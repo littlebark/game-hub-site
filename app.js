@@ -2760,9 +2760,13 @@
           // 兼容线上尚未重生成的旧数据
           meta = '连续 <b>' + t.streak + '</b> 天没放下，今年共玩 <b>' + formatMinutes(t.minutes) + '</b>（' + t.days + ' 天有记录）';
         }
+        // 和标准页一致：原名为主，中文名作灰色小字并列（无中文名、或与原名相同则不显示）
+        var zh = t.nameZh && t.nameZh !== t.title ? t.nameZh : '';
+        var nameHtml = '<b>' + esc(t.title) + '</b>' +
+          (zh ? '<span class="hot-zh">' + esc(zh) + '</span>' : '');
         return '<div class="hot-line">' +
           (hotCv ? '<img class="hundred-cover" src="' + esc(hotCv) + '" alt="" loading="lazy">' : '') +
-          '<span class="hot-text">' + (hi + 1) + '. ' + ptag + '<b>' + esc(t.title) + '</b>　' + meta + '</span>' +
+          '<span class="hot-text">' + (hi + 1) + '. ' + ptag + nameHtml + '　' + meta + '</span>' +
         '</div>';
       }).join('');
       html += '<div class="year-block year-hot">' +
