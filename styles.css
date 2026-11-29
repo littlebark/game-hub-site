@@ -1587,6 +1587,22 @@ select.year-select {
 .db-e-head img, .db-e-cover { width: 44px; height: 60px; object-fit: cover; border-radius: 6px; background: #dfe5f2; flex: none; }
 .db-e-hn { font-size: 16px; font-weight: 600; color: var(--text-0, #1d2433); }
 .db-e-hp { font-size: 12px; color: var(--text-1); margin-top: 2px; }
+/* 手动补封面：头像式裁剪区（预览即最终 600×600 方图） */
+.db-cup { display: flex; gap: 14px; align-items: flex-start; border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 10px; margin: 2px 0 14px; background: var(--bg-1, #f6f8fc); }
+.db-cup-stage { flex: none; width: 180px; }
+.db-cup-stage canvas { display: block; width: 180px; height: 180px; border-radius: 8px; background: #dfe5f2; cursor: grab; touch-action: none; box-shadow: 0 1px 5px rgba(25,45,90,.12); }
+.db-cup-stage canvas:active { cursor: grabbing; }
+.db-cup-side { flex: 1; min-width: 0; }
+.db-cup-file { display: block; width: 100%; font-size: 12px; color: var(--text-1); margin-bottom: 8px; }
+.db-cup-zoom { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-1); margin-bottom: 8px; }
+.db-cup-zoom input { flex: 1; min-width: 0; }
+.db-cup-side .src-btn { width: auto; margin: 0; }
+.db-cup-side .db-cup-use { margin: 0 0 8px; background: #eef2fb; border-color: #c9d6f0; }
+@media (max-width: 760px) {
+  .db-cup { flex-direction: column; }
+  .db-cup-stage { width: 100%; }
+  .db-cup-stage canvas { width: 100%; max-width: 240px; height: auto; aspect-ratio: 1; }
+}
 
 /* ===========================================================================
  * RetroAchievements（老游戏 / 模拟器）

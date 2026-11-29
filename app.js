@@ -2741,17 +2741,28 @@
         }).join('') + '</div>';
     }
 
-    // 今年最上头（所有有按天日历的平台，连续 ≥2 天才算）：最多 3 款；兼容旧数据只有 topStreak
+    // 今年最上头（有按天日历 + 已通关 + 活跃≥3天，按活跃期日均排序）：前 5 款；兼容旧数据只有 topStreak
     var ni = j.nintendo || {};
     var tops = (ni.topStreaks && ni.topStreaks.length) ? ni.topStreaks : (ni.topStreak ? [ni.topStreak] : []);
     if (tops.length) {
       var hotLines = tops.map(function (t, hi) {
         var hotCv = cMap[String(t.title).toLowerCase()] || '';
         var ptag = t.platform ? '<span class="p-tag" style="background:' + stdPlatMeta(t.platform).color + '">' + esc(stdPlatMeta(t.platform).name) + '</span> ' : '';
+        var meta;
+        if (t.avgPerActiveDay !== undefined) {
+          // 新口径：日均为主；活跃天数为辅（中间断档不惩罚），最长连续仅作补充展示
+          meta = '日均 <b>' + formatMinutes(t.avgPerActiveDay) + '</b>' +
+            (t.peakMinutes ? ' · 峰值 <b>' + formatMinutes(t.peakMinutes) + '</b>' : '') +
+            ' · 活跃 <b>' + t.activeDays + '</b> 天' +
+            (t.streak ? '（最长连续 <b>' + t.streak + '</b> 天）' : '') +
+            '，今年共 <b>' + formatMinutes(t.minutes) + '</b>';
+        } else {
+          // 兼容线上尚未重生成的旧数据
+          meta = '连续 <b>' + t.streak + '</b> 天没放下，今年共玩 <b>' + formatMinutes(t.minutes) + '</b>（' + t.days + ' 天有记录）';
+        }
         return '<div class="hot-line">' +
           (hotCv ? '<img class="hundred-cover" src="' + esc(hotCv) + '" alt="" loading="lazy">' : '') +
-          '<span class="hot-text">' + (hi + 1) + '. ' + ptag + '<b>' + esc(t.title) + '</b>　连续 <b>' + t.streak +
-          '</b> 天没放下，今年共玩 <b>' + formatMinutes(t.minutes) + '</b>（' + t.days + ' 天有记录）</span>' +
+          '<span class="hot-text">' + (hi + 1) + '. ' + ptag + '<b>' + esc(t.title) + '</b>　' + meta + '</span>' +
         '</div>';
       }).join('');
       html += '<div class="year-block year-hot">' +
@@ -2761,7 +2772,7 @@
 
     html += '<div class="year-note">数据来自标准数据；隐藏项 / 应用 / 手机不参与。「玩过」= 最后游玩时间在今年且总时长 ≥1 小时（无时长数据的不剔除，Epic 没有游玩数据不参与）；' +
       '「新玩」= 在「玩过」里面，首次游玩 / 首个成就 / 新领落在今年 —— 所以新玩一定不超过玩过。' +
-      '「最上头」= 所有有按天日历的平台里连续玩得最久的前 5 款（每天 ≥30 分钟算一天）。</div>';
+      '「最上头」= 今年已通关的游戏里，有按天日历的平台按「活跃期日均时长」排序的前 5 款（当天 ≥30 分钟算活跃，至少 3 天才参与，单日峰值辅助参考）；未通关（多为弃坑）不参与。</div>';
 
     box.className = '';
     box.innerHTML = html;
@@ -2995,6 +3006,19 @@
                : '<div class="db-e-cover"></div>') +
       '<div class="db-e-ht"><div class="db-e-hn">' + esc(g.displayName || g.id) + '</div>' +
       '<div class="db-e-hp">' + esc((g.platforms || []).map(function (p) { return dbPlatName(p.platform); }).join(' · ')) + '</div></div></div>';
+    // 手动补封面（2026-11-29）：canvas 头像式裁剪，所见即所得，上传即生效
+    var coverBox =
+      '<div class="db-cup">' +
+        '<div class="db-cup-stage"><canvas id="db-cup-canvas" width="240" height="240"></canvas></div>' +
+        '<div class="db-cup-side">' +
+          '<div class="db-add-hint" style="margin:0 0 6px">手动补封面：选一张图，拖动 / 缩放调整，预览就是最终效果（存成 600×600 方图）。上传后自动存库并刷新标准数据，立即生效。</div>' +
+          '<input id="db-cup-file" type="file" accept="image/*" class="db-cup-file">' +
+          (g.cover ? '<button class="src-btn db-cup-use" id="db-cup-use" type="button">沿用库里这张图</button>' : '') +
+          '<div class="db-cup-zoom"><span>缩放</span><input id="db-cup-zoom" type="range" min="1" max="4" step="0.01" value="1" disabled></div>' +
+          '<button class="src-btn" id="db-cup-upload" type="button" disabled>上传并生效</button>' +
+          '<div id="db-cup-hint" class="db-add-hint" style="margin:4px 0 0"></div>' +
+        '</div>' +
+      '</div>';
     var row = function (key, label, val, ph, textarea) {
       var v = esc(val == null ? '' : String(val));
       var input = textarea
@@ -3019,7 +3043,7 @@
         '<div id="db-edit-results" class="db-results"></div>' +
       '</div>';
     document.getElementById('db-edit-body').innerHTML =
-      head + lookup +
+      head + coverBox + lookup +
       row('displayName', '显示名', g.displayName, '列表和页签里显示的名字') +
       row('zh', '中文名', g.names && g.names.zh, '官方或常用中文译名') +
       row('en', '英文名', g.names && g.names.en, '') +
@@ -3033,6 +3057,151 @@
     document.getElementById('db-edit-mask').style.display = 'flex';
     var searchBtn = document.getElementById('db-edit-search');
     if (searchBtn) searchBtn.addEventListener('click', dbEditLookup);
+    dbCupInit(g);
+  }
+
+  /* ===== 手动补封面：头像式裁剪（拖动 + 缩放），预览即导出结果 ===== */
+  var dbCup = null;
+
+  function dbCupInit(g) {
+    var canvas = document.getElementById('db-cup-canvas');
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    var S = 240;   // 预览边长；导出固定 600×600，两者用同一套绘制参数
+    dbCup = { img: null, base: 1, scale: 1, x: 0, y: 0, drag: false, lastX: 0, lastY: 0, g: g };
+    var fileEl = document.getElementById('db-cup-file');
+    var zoomEl = document.getElementById('db-cup-zoom');
+    var upEl = document.getElementById('db-cup-upload');
+    var hint = document.getElementById('db-cup-hint');
+
+    function clamp() {
+      var c = dbCup;
+      if (!c.img) return;
+      var w = c.img.width * c.base * c.scale, h = c.img.height * c.base * c.scale;
+      c.x = Math.min(0, Math.max(S - w, c.x));
+      c.y = Math.min(0, Math.max(S - h, c.y));
+    }
+    function draw(target, size) {
+      var c = dbCup, k = size / S;
+      target.fillStyle = '#dfe5f2';
+      target.fillRect(0, 0, size, size);
+      if (!c.img) return;
+      target.drawImage(c.img, c.x * k, c.y * k,
+        c.img.width * c.base * c.scale * k, c.img.height * c.base * c.scale * k);
+    }
+    function redraw() { clamp(); draw(ctx, S); }
+
+    fileEl.addEventListener('change', function () {
+      var f = fileEl.files && fileEl.files[0];
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { hint.textContent = '请选择图片文件。'; return; }
+      var url = URL.createObjectURL(f);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        dbCup.img = img;
+        dbCup.base = Math.max(S / img.width, S / img.height);
+        dbCup.scale = 1; dbCup.x = 0; dbCup.y = 0;
+        zoomEl.value = '1'; zoomEl.disabled = false; upEl.disabled = false;
+        hint.textContent = '拖动图片换位置，滚轮或滑杆缩放。';
+        redraw();
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); hint.textContent = '这张图读不出来，换一张试试。'; };
+      img.src = url;
+    });
+    zoomEl.addEventListener('input', function () { dbCup.scale = Number(zoomEl.value) || 1; redraw(); });
+
+    canvas.addEventListener('pointerdown', function (e) {
+      if (!dbCup.img) return;
+      dbCup.drag = true; dbCup.lastX = e.clientX; dbCup.lastY = e.clientY;
+      if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!dbCup.drag || !dbCup.img) return;
+      // CSS 显示尺寸 ≠ 画布内部 240px 时，拖动量要换算，否则手感会偏移
+      var ratio = S / (canvas.getBoundingClientRect().width || S);
+      dbCup.x += (e.clientX - dbCup.lastX) * ratio;
+      dbCup.y += (e.clientY - dbCup.lastY) * ratio;
+      dbCup.lastX = e.clientX; dbCup.lastY = e.clientY; redraw();
+    });
+    canvas.addEventListener('pointerup', function () { dbCup.drag = false; });
+    canvas.addEventListener('pointercancel', function () { dbCup.drag = false; });
+    canvas.addEventListener('wheel', function (e) {
+      if (!dbCup.img) return;
+      e.preventDefault();
+      dbCup.scale = Math.min(4, Math.max(1, dbCup.scale * (e.deltaY > 0 ? 0.92 : 1.08)));
+      zoomEl.value = String(dbCup.scale); redraw();
+    }, { passive: false });
+
+    upEl.addEventListener('click', function () {
+      if (!dbCup.img) return;
+      upEl.disabled = true; hint.textContent = '正在上传并重生成标准数据…';
+      var out = document.createElement('canvas'); out.width = 600; out.height = 600;
+      draw(out.getContext('2d'), 600);
+      out.toBlob(function (blob) {
+        if (!blob) { hint.textContent = '导出图片失败，请重试。'; upEl.disabled = false; return; }
+        fetch('/api/library/cover?id=' + encodeURIComponent(dbCup.g.id), {
+          method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob,
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.ok) {
+            hint.textContent = '上传失败：' + ((j && j.error) || '未知错误'); upEl.disabled = false; return;
+          }
+          dbCupApplied(dbCup.g, j, hint);
+          upEl.disabled = false;
+        }).catch(function (e) { hint.textContent = '上传出错：' + e.message; upEl.disabled = false; });
+      }, 'image/jpeg', 0.9);
+    });
+
+    // 沿用库里现有封面：不用重新选图/裁剪，服务端把当前图拷进规范目录并锁住
+    var useBtn = document.getElementById('db-cup-use');
+    if (useBtn) useBtn.addEventListener('click', function () {
+      useBtn.disabled = true; hint.textContent = '正在沿用库里现有封面…';
+      fetch('/api/library/cover/use-current', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: dbCup.g.id }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) {
+          hint.textContent = '沿用失败：' + ((j && j.error) || '未知错误'); useBtn.disabled = false; return;
+        }
+        dbCupApplied(dbCup.g, j, hint);
+        // 预览也换成这张已锁定的图，让用户看到最终效果
+        var img = new Image();
+        img.onload = function () {
+          dbCup.img = img; dbCup.base = Math.max(S / img.width, S / img.height);
+          dbCup.scale = 1; dbCup.x = 0; dbCup.y = 0;
+          zoomEl.value = '1'; zoomEl.disabled = false; upEl.disabled = false;
+          redraw();
+        };
+        img.src = j.cover + '?t=' + Date.now();
+        useBtn.disabled = false;
+      }).catch(function (e) { hint.textContent = '沿用出错：' + e.message; useBtn.disabled = false; });
+    });
+  }
+
+  /** 上传/沿用成功后的统一收尾：内存同步 + 标准数据重绘 + 提示 */
+  function dbCupApplied(g, j, hint) {
+    // 库条目 + 标准数据 + 弹窗头部立刻换图，无需整页刷新
+    g.cover = j.cover;
+    g.overrides = Object.assign({}, g.overrides || {}, { cover: true });
+    dbPatchStandardCover(g, j.cover);
+    var headImg = document.querySelector('#db-edit-body .db-e-head img');
+    if (headImg) headImg.src = j.cover;
+    hint.textContent = (j.standard && j.standard.ok)
+      ? '已生效 ✓ 标准数据已自动更新，列表封面已换成这张图。'
+      : '封面已锁定 ✓，但标准数据自动更新失败：' + ((j.standard && j.standard.error) || '未知错误');
+  }
+
+  /** 把新封面同步进浏览器里已加载的标准数据，并让游戏库页就地重绘 */
+  function dbPatchStandardCover(g, cover) {
+    var keys = {};
+    (g.platforms || []).forEach(function (p) { keys[p.platform + ':' + p.externalId] = true; });
+    Object.keys(g.platformIds || {}).forEach(function (k) { keys[k + ':' + g.platformIds[k]] = true; });
+    (window.GAME_DATA_STANDARD || []).forEach(function (s) {
+      var hit = s.id === g.id;
+      (s.sources || []).forEach(function (src) { if (keys[src.platform + ':' + src.externalId]) hit = true; });
+      if (hit) s.cover = cover;
+    });
+    if (window.StdLibrary && window.StdLibrary.render) window.StdLibrary.render();
   }
 
   /** 编辑弹窗里的联网查询：复用 /api/library/search（Steam 优先、Bangumi 兜底） */
