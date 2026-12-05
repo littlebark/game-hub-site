@@ -260,9 +260,9 @@
           <div id="ph-status" class="muted">检测中…</div>
 
           <div class="ra-steps">
-            <div class="ra-step"><b>①</b> 手机上打开「屏幕账本」→ 导出<b>使用数据</b>（.json）和<b>图标包</b>（.zip），传到电脑（微信文件传输助手、数据线都行）。</div>
-            <div class="ra-step"><b>②</b> 先点下面第一个按钮选 <b>.json</b>，再点第二个按钮选 <b>.zip</b>。两个都导入后，图标才齐全（名字来自数据文件，图标来自图标包）。</div>
-            <div class="ra-step muted">手机没有联网接口，所以每次都要手动导一次；每次都是<b>整份替换</b>成手机里最新的数据（旧数据自动留 5 份备份在 <code>data/phone/backup</code>）。每个 App 都能在详情页单独「隐藏」，<b>隐藏后列表和统计都不算它</b>。只剩包名、没有应用名的条目（已卸载 / 系统隐藏应用）会<b>自动过滤</b>，不用你处理。</div>
+            <div class="ra-step"><b>推荐</b>：安卓 App 打开时直接经局域网调接口同步（<code>POST /api/phone/usage</code> / <code>/api/phone/icons</code>），不用手动传文件；接口格式见 <code>docs/09-手机数据HTTP接口规范.md</code>。</div>
+            <div class="ra-step">手动兜底：手机上打开「屏幕账本」→ 导出<b>使用数据</b>（.json）和<b>图标包</b>（.zip）→ 先点第一个按钮选 <b>.json</b>，再点第二个选 <b>.zip</b>。名字来自数据文件，图标来自图标包。</div>
+            <div class="ra-step muted">使用数据每次都是<b>整份替换</b>（旧数据自动留 5 份备份在 <code>data/phone/backup</code>），但接口和手动导入都会比对导出时间，<b>旧数据不会覆盖新数据</b>；图标包是合并语义，同一份重复传不会重复入库。每个 App 都能在详情页单独「隐藏」，<b>隐藏后列表和统计都不算它</b>。只剩包名、没有应用名的条目（已卸载 / 系统隐藏应用）会<b>自动过滤</b>。</div>
           </div>
 
           <div class="ra-actions">
@@ -275,11 +275,6 @@
           </div>
           <input type="file" id="ph-data-file" accept=".json,application/json" hidden>
           <input type="file" id="ph-icon-file" accept=".zip,application/zip" hidden>
-          <div class="ra-actions">
-            <input id="ph-watch-dir" class="db-input" type="text" placeholder="（可选）自动同步文件夹：把云同步工具落 json 的文件夹路径粘贴到这里">
-            <button class="src-btn" id="ph-watch-save" type="button">保存并立即检查</button>
-          </div>
-          <div id="ph-watch-msg" class="hint">设置后，每天启动时的自动同步也会检查这个文件夹：<b>使用数据</b>（.json）要比手机页已导入的新才导入；<b>图标包</b>（.zip）不用比日期，没入库过的就自动入库（本地已有的图标继续保留）。</div>
           <div id="ph-msg" class="hint"></div>
         </div>
 
@@ -437,9 +432,55 @@
   <script src="data_pc.js"></script>
   <!-- 自定义标记（通关 / 弃坑 …）：只存手改，重新拉数据不会冲掉；线上只读版照样能看 -->
   <script src="data_custom.js"></script>
-  <!-- 标准数据渲染器（游戏库页唯一数据源）：standard_games 快照 + 人工层标记 + 渲染器本体。
-       数据由 tools/to_standard_game.mjs 生成；渲染器把游戏库页整体接管，其他三页仍走 app.js。 -->
-  <script src="standard_preview_data.js"></script>
+  <!-- 标准数据加载器（游戏库页唯一数据源）：
+       - 本地（GH_STATIC=false）：异步 fetch /api/standard，直接读后端标准库 standard_games.json；
+       - 线上（GH_STATIC=true）：无后端，同步注入 standard_preview_data.js 静态镜像。
+       两种模式都保证 standard_view.js 顶层读到的是同一个数组引用，渲染器无需改动。 -->
+  <script>
+  (function () {
+    // 占位数组：standard_view.js 顶层 var ALL 与 app.js 全篇读的都是这个引用。
+    window.GAME_DATA_STANDARD = window.GAME_DATA_STANDARD || [];
+    if (window.GH_STATIC) {
+      // 线上纯静态站：解析期 document.write 会阻塞到镜像脚本加载执行完，
+      // 镜像脚本给 window.GAME_DATA_STANDARD 赋成完整数据，随后渲染器拿到它。
+      document.write('<script src="standard_preview_data.js"><\/script>');
+      window.GH_STD_READY = Promise.resolve();
+      return;
+    }
+    // 本地：异步读后端标准库（唯一事实源），原地填充占位数组以保持 ALL 的引用。
+    window.GH_STD_READY = fetch('/api/standard', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || '标准库读取失败');
+        var arr = window.GAME_DATA_STANDARD;
+        arr.length = 0;
+        Array.prototype.push.apply(arr, j.games || []);
+        return arr;
+      })
+      .catch(function (e) {
+        // 回退：双击 html 直接打开（无服务端）时仍读静态镜像，保持历史用法可用。
+        console.warn('[标准数据] 后端读取失败，回退静态镜像（双击打开场景）：', e);
+        var placeholder = window.GAME_DATA_STANDARD;
+        return new Promise(function (resolve) {
+          var s = document.createElement('script');
+          s.src = 'standard_preview_data.js';
+          s.onload = function () {
+            // 镜像脚本会整体替换数组；把内容搬回占位数组，保持 standard_view.js 的 ALL 引用有效。
+            var mirror = window.GAME_DATA_STANDARD || [];
+            placeholder.length = 0;
+            Array.prototype.push.apply(placeholder, mirror);
+            window.GAME_DATA_STANDARD = placeholder;
+            resolve(placeholder);
+          };
+          s.onerror = function () {
+            console.error('[标准数据] 静态镜像也缺失，页面将显示空列表');
+            resolve(placeholder);
+          };
+          document.head.appendChild(s);
+        });
+      });
+  })();
+  </script>
   <script src="standard_view.js"></script>
   <!-- platform_fields.js = 各平台特有字段登记表（新增平台时填这里） -->
   <script src="platform_fields.js"></script>
@@ -1580,10 +1621,10 @@
     </div>
   </div>
 
-  <!-- ============ 手机（屏幕账本）：两个入口，手动导入 ============
-       没有联网接口，只能用户手动把手机导出的文件传上来：
-         ① .json 使用数据  ② .zip 图标包
-       每次都是整份替换；导入完重载 data_phone.js 并重绘，不整页刷新。
+  <!-- ============ 手机（屏幕账本）：两个入口 ============
+       主链路：安卓 App 经局域网接口直连（POST /api/phone/usage|icons），见 docs/09；
+       这里保留手动选文件作兜底：① .json 使用数据  ② .zip 图标包。
+       接口会挡旧数据倒灌 / 图标重复入库；导入完重载 data_phone.js 并重绘，不整页刷新。
        ============================================================ -->
   <script>
   (function () {
@@ -1655,6 +1696,14 @@
         });
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j || !j.ok) throw new Error((j && j.error) || '导入失败');
+        // 比新旧 / 去重命中：不算失败，也无需重绘（数据没动），只把跳过原因说清楚
+        if (j.skipped) {
+          var why = j.reason === 'not-newer'
+            ? '这份数据（' + (j.fileDate || '?') + '）不比已导入的（' + (j.currentDate || '?') + '）新，已跳过，没覆盖现有数据'
+            : '这份图标包已经入库过，已跳过（没有重复解包）';
+          say('✓ ' + why, 'ok');
+          return loadStatus();
+        }
         var txt;
         if (kind === 'usage') {
           txt = '✓ 已导入使用数据：<b>' + nf(j.apps) + '</b> 个应用、' + nf(j.rows) + ' 条记录，合计 <b>' +
@@ -1679,61 +1728,7 @@
     dataFile.onchange = function () { upload('usage', this.files[0]); this.value = ''; };
     iconFile.onchange = function () { upload('icons', this.files[0]); this.value = ''; };
 
-    /* ---- 自动同步文件夹（2026-10-21）---- */
-    var watchDir = document.getElementById('ph-watch-dir');
-    var watchBtn = document.getElementById('ph-watch-save');
-    var watchMsg = document.getElementById('ph-watch-msg');
-
-    function sayWatch(html, cls) {
-      watchMsg.className = 'hint' + (cls ? ' ' + cls : '');
-      watchMsg.innerHTML = html || '';
-    }
-    function watchResultText(j) {
-      var lines = [];
-      var u = j && j.usage, ic = j && j.icons;
-      if (u && u.imported) {
-        var r = u.result || {};
-        lines.push('✓ 已自动导入使用数据 <b>' + u.file + '</b>：' + nf(r.apps || 0) + ' 个应用、' + nf(r.rows || 0) + ' 条记录，合计 <b>' + (r.totalHours || 0) + ' 小时</b>');
-      }
-      if (ic && ic.imported) {
-        var ir = ic.result || {};
-        lines.push('✓ 图标包已入库 <b>' + ic.file + '</b>：本次新收 <b>' + nf(ir.newCount || 0) + '</b> 个，本地共 <b>' + nf(ir.count || 0) + '</b> 个');
-      }
-      if (lines.length) return lines.join('<br>');
-      var reason = (u && u.reason) || (j && j.reason);
-      if (reason === 'empty') return '✓ 已保存。文件夹现在是空的——等云同步把手机导出的文件放进来，每天启动时的自动同步会自动处理。';
-      if (reason === 'not-newer') return '✓ 已保存。文件夹里的使用数据（' + (u.fileDate || '?') + '）不比手机页已导入的新（' + (u.currentDate || '?') + '），跳过。';
-      if (reason === 'dir-unreadable') return '✗ 文件夹打不开，检查一下路径是否正确：' + (j.error || '');
-      if (reason === 'no-valid-file') return '✗ 文件夹里有文件，但都不是合格的屏幕账本导出文件（要 .json 使用数据或 .zip 图标包）。';
-      return '✓ 已保存。';
-    }
-    watchBtn.onclick = function () {
-      var old = watchBtn.textContent;
-      watchBtn.disabled = true;
-      watchBtn.textContent = '正在检查…';
-      fetch('/api/phone/watch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dir: watchDir.value })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j && j.ok === false) throw new Error(j.error || '保存失败');
-        sayWatch(watchResultText(j), j && j.imported ? 'ok' : '');
-        if (j && j.imported) return reloadPhoneData().then(loadStatus);
-      }).catch(function (e) {
-        sayWatch('✗ ' + e.message, 'bad');
-      }).then(function () {
-        watchBtn.disabled = false;
-        watchBtn.textContent = old;
-      });
-    };
-    // 打开页面时把已保存的路径和最近一次扫描结果带出来
-    fetch('/api/phone/watch').then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.dir) watchDir.value = j.dir;
-      if (j && j.state && j.state.lastNote && j.state.lastScanAt) {
-        sayWatch('上次自动检查：' + String(j.state.lastScanAt).slice(0, 19).replace('T', ' ') + ' · ' + j.state.lastNote);
-      }
-    }).catch(function () { /* 本地程序没运行就静默 */ });
-
+    // 自动同步文件夹已于 2026-12-05 停用：手机改走 App 局域网接口（见 docs/09）
     loadStatus();
   })();
   </script>

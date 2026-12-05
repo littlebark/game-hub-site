@@ -3850,9 +3850,18 @@
     backfillXboxAchievementTotals();   // 后台补齐 Xbox 成就总数（有缓存，一次性）
   }
 
+  // 标准数据就绪后再初始化：本地走 /api/standard 异步 fetch，线上静态镜像已同步注入。
+  // 旧逻辑直接 init，会在 fetch 回来前渲染出空列表；这里统一等 GH_STD_READY。
+  function boot() {
+    var ready = window.GH_STD_READY || Promise.resolve();
+    Promise.resolve(ready).then(init).catch(function (e) {
+      console.error('[标准数据] 就绪失败，仍尝试渲染：', e);
+      init();
+    });
+  }
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+    document.addEventListener('DOMContentLoaded', boot);
   } else {
-    init();
+    boot();
   }
 })();
