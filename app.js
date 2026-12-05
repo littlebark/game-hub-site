@@ -2133,6 +2133,17 @@
   var careerTlMonths = 6;       // 按月视图已展开多少个月
   var careerFirstYears = 1;     // 首次游玩视图：一次加载一年
   var careerTlFilter = 'all';   // 平台筛选：all / steam / xbox / nintendo / retro…
+  var careerTlCleared = false;  // 通关筛选：false=全部 | true=只看已通关（工具栏按钮 toggle）
+
+  /** 标准数据通关判定（时间轴专用）：顶层 clearStatus + 手标即时生效。
+   *  手标 status=finished 只写 CUSTOM_MARKS，标准数据的 clearStatus 要等下次同步才重算，
+   *  所以这里同时读标记表，保证刚标完立刻能筛出来（口径同列表页 isClearedGame）。 */
+  function stdIsCleared(g, s) {
+    var cs = g && g.clearStatus;
+    if (cs === 'finished' || cs === 'mastered' || cs === 'beaten') return true;
+    var m = (CUSTOM_MARKS || {})[(s.platform || '') + ':' + (s.externalId || '')];
+    return !!(m && m.status === 'finished');
+  }
 
   function tlMatchFilter(p) {
     if (careerTlFilter === 'all') return true;
@@ -2156,6 +2167,7 @@
     stdEligibleGames().forEach(function (row) {
       var g = row.g, s = row.s;
       if (!tlMatchFilter(s)) return;
+      if (careerTlCleared && !stdIsCleared(g, s)) return;   // 只看通关
       var key = s.platform + '|' + String(s.externalId || '');
       var daily = s.daily || {};
       var days = Object.keys(daily);
@@ -2222,6 +2234,7 @@
       var iso = g.firstPlayedAt || s.firstPlayedAt;
       if (!iso) return;
       if (!tlMatchFilter(s)) return;
+      if (careerTlCleared && !stdIsCleared(g, s)) return;   // 只看通关
       var date = stdBjDate(iso);
       if (!date) return;
       var m = date.slice(0, 7);
@@ -2607,6 +2620,7 @@
           '</span>' +
           '<span class="tl-lb">只看</span>' +
           '<select class="year-select" id="tl-filter">' + tlFilterOpts() + '</select>' +
+          '<button class="cal-nav rng tl-cleared-btn' + (careerTlCleared ? ' on' : '') + '" id="tl-cleared" title="只显示已通关的游戏">已通关</button>' +
         '</div>' +
         '<div id="tl-box">' + timelineHtml() + '</div>' +
       '</div>' +
@@ -2625,6 +2639,16 @@
         careerTlFilter = tlf.value;
         careerTlMonths = 6;                      // 换筛选从头开始
         careerFirstYears = 1;
+        refreshTimeline();
+      });
+    }
+    var clearedBtn = document.getElementById('tl-cleared');
+    if (clearedBtn) {
+      clearedBtn.addEventListener('click', function () {
+        careerTlCleared = !careerTlCleared;
+        clearedBtn.classList.toggle('on', careerTlCleared);
+        clearedBtn.setAttribute('aria-pressed', careerTlCleared ? 'true' : 'false');
+        careerTlMonths = 6; careerFirstYears = 1;  // 换筛选从头开始
         refreshTimeline();
       });
     }
@@ -2704,6 +2728,29 @@
     return map;
   }
 
+  /**
+   * 今年通关过的游戏（2026-12-05 加）：通关标识 + 首次/最后游玩落在所选年份。
+   * 有 firstPlayedAt 用首次，否则退到 lastPlayedAt（北京时间自然日）；一款只出现一次。
+   * 角标 = 该游戏总时长。隐藏 / 应用 / 手机过滤口径同 stdEligibleGames。
+   */
+  function yearClearedGames(year) {
+    var y = String(year || '');
+    if (!y) return [];
+    var out = [];
+    stdEligibleGames().forEach(function (row) {
+      var g = row.g, s = row.s;
+      if (!stdIsCleared(g, s)) return;
+      var anchor = g.firstPlayedAt || g.lastPlayedAt;
+      var d = stdBjDate(anchor);
+      if (!d || d.slice(0, 4) !== y) return;
+      var min = Number(g.totalPlaytimeMinutes) || 0;
+      if (!min) (g.sources || []).forEach(function (src) { min += Number(src.totalMinutes) || 0; });
+      out.push({ g: g, s: s, first: d, minutes: min });
+    });
+    out.sort(function (a, b) { return b.minutes - a.minutes; });
+    return out;
+  }
+
   function renderYearStats(j) {
     var box = document.getElementById('year-stats');
     if (!box) return;
@@ -2774,9 +2821,21 @@
         hotLines + '</div>';
     }
 
+    // 今年通关过的游戏（2026-12-05 加）：一款一张封面卡，角标 = 该游戏总时长
+    var selEl = document.getElementById('year-select');
+    var clearY = String(j.year || (selEl && selEl.value) || '');
+    var clearedList = yearClearedGames(clearY);
+    if (clearedList.length) {
+      html += '<div class="year-block"><div class="year-block-title">今年通关过的游戏 · ' + clearedList.length + ' 款</div>' +
+        '<div class="fc-grid">' + clearedList.map(function (r) {
+          return fcCardHtml(r, formatMinutes(r.minutes), '总时长 ' + formatMinutes(r.minutes));
+        }).join('') + '</div></div>';
+    }
+
     html += '<div class="year-note">数据来自标准数据；隐藏项 / 应用 / 手机不参与。「玩过」= 最后游玩时间在今年且总时长 ≥1 小时（无时长数据的不剔除，Epic 没有游玩数据不参与）；' +
       '「新玩」= 在「玩过」里面，首次游玩 / 首个成就 / 新领落在今年 —— 所以新玩一定不超过玩过。' +
-      '「最上头」= 今年已通关的游戏里，有按天日历的平台按「活跃期日均时长」排序的前 5 款（当天 ≥30 分钟算活跃，至少 3 天才参与，单日峰值辅助参考）；未通关（多为弃坑）不参与。</div>';
+      '「最上头」= 今年已通关的游戏里，有按天日历的平台按「活跃期日均时长」排序的前 5 款（当天 ≥30 分钟算活跃，至少 3 天才参与，单日峰值辅助参考）；未通关（多为弃坑）不参与。' +
+      '「通关过的游戏」= 打了通关标识，且首次游玩（没有则用最后游玩）落在今年；角标为该游戏总时长。没有真实通关日期，属于近似口径。</div>';
 
     box.className = '';
     box.innerHTML = html;

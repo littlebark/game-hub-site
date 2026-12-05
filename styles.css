@@ -2144,6 +2144,20 @@ select.year-select {
   margin-bottom: 10px;
 }
 
+/* 时间轴「已通关」筛选按钮：胶囊，跟旁边的按月/首次切换同款 */
+.tl-bar .tl-cleared-btn {
+  width: auto;
+  height: 22px;
+  padding: 0 10px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+.tl-bar .tl-cleared-btn.on {
+  background: var(--accent, #e60012);
+  border-color: transparent;
+  color: #fff;
+}
+
 .tl-day { margin-bottom: 14px; }
 
 .tl-date {
