@@ -1934,7 +1934,6 @@
     window.__closeModal = close;
     document.body.appendChild(mask);
     localizeIcons(mask, game);
-    lazyLoadXboxAchievements(mask, game);
     lazyLoadRaDetail(mask, game);
     bindAchLightbox(mask);
     // 实机存档实拍：点开大图（复用成就灯箱）
@@ -1980,40 +1979,6 @@
         openLightbox(img.src, name ? name.textContent : '');
       });
     });
-  }
-
-  /**
-   * Xbox 成就按需加载：标题历史里只有「数量」，没有明细。
-   * 打开某款游戏详情时才去拉它的成就列表，拿到后刷新弹层（每款只拉一次）。
-   */
-  function lazyLoadXboxAchievements(mask, game) {
-    var xbox = null;
-    game.platforms.forEach(function (p) {
-      if (p.platform === 'xbox' && p.externalId && !p.__achLoaded) { xbox = p; }
-    });
-    if (!xbox) return;
-    xbox.__achLoaded = true;              // 标记，避免重复/循环刷新
-    // 线上只读版：成就明细由发布脚本从本地缓存打包成 data_xbox_ach.js（window.GAME_XBOX_ACH）
-    var st = window.GAME_XBOX_ACH && window.GAME_XBOX_ACH[String(xbox.externalId)];
-    if (st && st.items && st.items.length) {
-      xbox.achievements.items = st.items;
-      xbox.achievements.total = st.items.length;
-      xbox.achievements.unlocked = st.items.filter(function (i) { return !!i.unlockedAt; }).length;
-      if (window.__closeModal) window.__closeModal();
-      openDetail(game);                   // 重新渲染
-      return;
-    }
-    fetch('/api/xbox/achievements?titleId=' + encodeURIComponent(xbox.externalId))
-      .then(function (r) { return r.json(); })
-      .then(function (d) {
-        if (!d || !d.ok || !d.items || !d.items.length) return;
-        xbox.achievements.items = d.items;
-        xbox.achievements.total = d.items.length;
-        xbox.achievements.unlocked = d.items.filter(function (i) { return !!i.unlockedAt; }).length;
-        if (window.__closeModal) window.__closeModal();
-        openDetail(game);                 // 重新渲染（此时 __achLoaded 已为 true，不会再触发）
-      })
-      .catch(function () { /* 静默失败：详情页仍显示数量 */ });
   }
 
   /**
@@ -3708,58 +3673,6 @@
     navigate('library');
   }
 
-  /**
-   * Xbox 成就总数后台补齐：
-   * 标题历史接口的 totalAchievements 字段不可靠（经常为 0），但成就明细接口有全量名单。
-   * 这里在页面打开后，把「有进度但总数未知」的 Xbox 游戏逐款补一次明细
-   * （串行请求、服务端有磁盘缓存，一次性成本，之后全走本地）。
-   * 补完把 total/unlocked 修正为明细里的真实值，并刷新列表。
-   */
-  var __achBackfillStarted = false;
-  function backfillXboxAchievementTotals() {
-    if (__achBackfillStarted) return;
-    if (window.GH_STATIC) return;   // 线上只读版：没有服务端，明细已打包在 data_xbox_ach.js
-    var todo = [];
-    DATA.games.forEach(function (g) {
-      (g.platforms || []).forEach(function (p) {
-        if (p.platform === 'xbox' && p.externalId && !(p.achievements.total > 0) &&
-            ((p.achievements.unlocked > 0) || (p.extra && Number(p.extra.percentComplete) > 0))) {
-          todo.push(p);
-        }
-      });
-    });
-    if (!todo.length) return;
-    // 最近玩的排前面（用户最关心的先补齐）；每轮限量，避免撞 150 次/小时的免费配额
-    todo.sort(function (a, b) { return String(b.lastPlayedAt || '').localeCompare(String(a.lastPlayedAt || '')); });
-    // 50 款/轮：免费配额是 150 次/小时，一轮最多用掉 1/3，留足余量给「打开详情」这类随时请求
-    var MAX_PER_SESSION = 50;
-    if (todo.length > MAX_PER_SESSION) todo = todo.slice(0, MAX_PER_SESSION);
-    __achBackfillStarted = true;
-    var i = 0, changed = 0;
-    (function next() {
-      if (i >= todo.length) {
-        if (changed) { if (currentPage === 'library') renderLibrary(); if (currentPage === 'career') renderCareer(); }
-        return;
-      }
-      var p = todo[i++];
-      fetch('/api/xbox/achievements?titleId=' + encodeURIComponent(p.externalId))
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d && d.ok && d.items && d.items.length) {
-            p.achievements.items = d.items;
-            p.achievements.total = d.items.length;
-            p.achievements.unlocked = d.items.filter(function (it) { return !!it.unlockedAt; }).length;
-            changed++;
-            if (changed % 10 === 0 && currentPage === 'library') renderLibrary();   // 每 10 款刷一次，边拉边看
-          } else if (d && !d.ok) {
-            i = todo.length;   // 被限流(429)等错误：立即停，剩余的下次打开页面接着补
-          }
-        })
-        .catch(function () { i = todo.length; })   // 网络错误同样停下
-        .then(next);   // 串行：一个接一个，避免瞬时打满接口限流
-    })();
-  }
-
   /** 供导入页调用：注入某平台的拉取结果并切过去 */
   window.__applyPlatformData = function (platform, unified) {
     var def = SOURCES[platform];
@@ -3906,7 +3819,6 @@
 
     renderLibrary();
     renderCareer();
-    backfillXboxAchievementTotals();   // 后台补齐 Xbox 成就总数（有缓存，一次性）
   }
 
   // 标准数据就绪后再初始化：本地走 /api/standard 异步 fetch，线上静态镜像已同步注入。
