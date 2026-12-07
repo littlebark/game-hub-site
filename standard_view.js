@@ -24,7 +24,7 @@ window.StdLibrary =
   ];
   var curGroup='all', curSub='all', showHidden=false;
   // 照搬主站排序工具条：排序4项（默认最近游玩）、通关3项、首次游玩年份（仅任天堂）、类型（游戏/应用）
-  var curSort='lastPlayed', curClear='', curCat='', curYear='';
+  var curSort='lastPlayed', curClear='', curCat='', curYear='', curPnCat='';
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -111,6 +111,8 @@ window.StdLibrary =
       // 类型：未标注 category 的按「游戏」处理（1481/1619 未标注，默认就是游戏）
       if(curCat==='app'&&s.category!=='app')return false;
       if(curCat==='game'&&s.category==='app')return false;
+      // Playnite 分类（顶层 playniteCategory，只有 PC 源有值）；无分类不参与该筛选
+      if(curPnCat&&(g.playniteCategory||'')!==curPnCat)return false;
       // 首次游玩年份：只有任天堂有值；非任天堂组这个下拉根本不渲染，curYear 也会复位
       if(curYear&&firstYear(g)!==curYear)return false;
       return true;
@@ -174,6 +176,20 @@ window.StdLibrary =
         '<option value="game">游戏</option>'+
         '<option value="app">应用</option>'+
       '</select>';
+    // Playnite 分类下拉：数据驱动，只有当前页签里出现过分类才渲染（目前只有 PC）。
+    // 选项取实际值，不硬编码；用户在 Playnite 改名/加分类后重新同步即自动生效。
+    var pnCats={};
+    baseList().forEach(function(g){if(g.playniteCategory)pnCats[g.playniteCategory]=1});
+    var pnKeys=Object.keys(pnCats).sort();
+    if(pnKeys.length){
+      if(curPnCat&&pnKeys.indexOf(curPnCat)<0)curPnCat='';
+      h+='<span class="sort-label">分类</span><select id="pncat-filter">'+
+        '<option value="">全部分类</option>'+
+        pnKeys.map(function(k){return '<option value="'+esc(k)+'"'+(k===curPnCat?' selected':'')+'>'+esc(k)+'</option>'}).join('')+
+        '</select>';
+    }else if(curPnCat){
+      curPnCat='';
+    }
     if(curGroup==='nintendo'){
       // 年份候选取当前平台/子平台游戏的 firstPlayedAt，倒序（新的在前）
       var ys={};
@@ -195,6 +211,7 @@ window.StdLibrary =
     bind('sort-select',function(v){curSort=v});
     bind('beaten-filter',function(v){curClear=v});
     bind('cat-filter',function(v){curCat=v});
+    bind('pncat-filter',function(v){curPnCat=v});
     bind('year-filter',function(v){curYear=v});
     var ss=_id('sort-select');if(ss)ss.value=curSort;
     var bf=_id('beaten-filter');if(bf)bf.value=curClear;
@@ -306,8 +323,10 @@ window.StdLibrary =
       // 类型副标题：标准字段 genres 前 2 项，主站形态「动作 / 冒险」
       var genre=(g.genres||[]).slice(0,2).join(' / ');
       var genreHtml=genre?'<span class="ggenre">'+esc(genre)+'</span>':'';
+      // Playnite 分类：有值才显示，紧跟类型后面（标题行），底层是标准字段 playniteCategory
+      var pnCatHtml=g.playniteCategory?'<span class="gpncat">'+esc(g.playniteCategory)+'</span>':'';
       return '<div class="row" data-i="'+i+'">'+coverHtml(g,s,full)+
-        '<div class="gmeta"><div class="gtitle">'+esc(g.title)+(g.nameZh?'<span class="zh">'+esc(g.nameZh)+'</span>':'')+genreHtml+'</div>'+
+        '<div class="gmeta"><div class="gtitle">'+esc(g.title)+(g.nameZh?'<span class="zh">'+esc(g.nameZh)+'</span>':'')+genreHtml+pnCatHtml+'</div>'+
         '<div class="gsub">'+chips+'</div></div>'+
         '<div class="gmins"><b>'+fmtMin(s.totalMinutes)+'</b></div>'+
         '<div class="gdate">'+esc(fmtDate(s.lastPlayedAt))+'</div>'+achBox(s,g)+'</div>';
