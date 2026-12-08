@@ -325,8 +325,10 @@ window.StdLibrary =
       var genreHtml=genre?'<span class="ggenre">'+esc(genre)+'</span>':'';
       // Playnite 分类：有值才显示，紧跟类型后面（标题行），底层是标准字段 playniteCategory
       var pnCatHtml=g.playniteCategory?'<span class="gpncat">'+esc(g.playniteCategory)+'</span>':'';
+      // 列表标题只显示一个名字：中文名优先，没有才用原名（同排粗体，不再并列灰色小字）
+      var displayTitle=g.nameZh||g.title||'';
       return '<div class="row" data-i="'+i+'">'+coverHtml(g,s,full)+
-        '<div class="gmeta"><div class="gtitle">'+esc(g.title)+(g.nameZh?'<span class="zh">'+esc(g.nameZh)+'</span>':'')+genreHtml+pnCatHtml+'</div>'+
+        '<div class="gmeta"><div class="gtitle">'+esc(displayTitle)+genreHtml+pnCatHtml+'</div>'+
         '<div class="gsub">'+chips+'</div></div>'+
         '<div class="gmins"><b>'+fmtMin(s.totalMinutes)+'</b></div>'+
         '<div class="gdate">'+esc(fmtDate(s.lastPlayedAt))+'</div>'+achBox(s,g)+'</div>';
