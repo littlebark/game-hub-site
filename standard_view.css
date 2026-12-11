@@ -88,3 +88,9 @@
   #page-library .stat{padding:7px 8px}
   #page-library .stat .n{font-size:16px}
 }
+
+/* Playnite 封面取景放大（2026-12-10）：竖版海报（600x900/810x1080）按宽度撑满 104px 方形框时
+   主体显得小，取图片中间 60% 区域放大约 1.67 倍，四边各裁掉 20%。
+   只命中 Playnite 封面路径（assets/library/pc- 开头）——其他平台封面与详情弹窗 / hero 大卡都不受影响。
+   object-view-box 不支持的浏览器（老 Safari/Firefox）自动忽略本条，回退到原 object-fit:cover 观感。 */
+#page-library .row .cover[src^="assets/library/pc-"]{object-view-box:inset(20%)}
