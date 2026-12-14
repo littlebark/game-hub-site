@@ -2230,7 +2230,7 @@ select.year-select {
 
 .fc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
 }
 
@@ -2289,9 +2289,9 @@ select.year-select {
 .tl-row:hover { background: var(--bg-3); }
 
 .tl-cover {
-  width: 104px;
-  height: 104px;
-  border-radius: 12px;
+  width: 150px;
+  height: 150px;
+  border-radius: 14px;
   object-fit: cover;
   background: var(--bg-3);
   flex: 0 0 auto;
@@ -2352,9 +2352,9 @@ select.year-select {
 .rp-card:hover { background: var(--bg-4, var(--bg-2)); filter: brightness(1.04); }
 
 .rp-cover {
-  width: 104px;
-  height: 104px;
-  border-radius: 12px;
+  width: 150px;
+  height: 150px;
+  border-radius: 14px;
   object-fit: cover;
   background: var(--bg-2);
   flex: 0 0 auto;
@@ -2435,9 +2435,9 @@ select.year-select {
 
 /* 封面统一对齐游戏库列表行（104），用户 2026-10-19：三处大小不一看着乱 */
 .top-cover {
-  width: 104px;
-  height: 104px;
-  border-radius: 12px;
+  width: 150px;
+  height: 150px;
+  border-radius: 14px;
   object-fit: cover;
   background: var(--bg-3);
   flex: 0 0 auto;
@@ -2606,7 +2606,7 @@ select.year-select {
   .game-row > .ach-block { grid-column: 1 / span 3; grid-row: 3; }
 
   /* 生涯页三条列表的封面统一缩小（跟列表行保持同尺寸，用户不喜欢大小不一） */
-  .rp-cover, .tl-cover, .top-cover { width: 68px; height: 68px; border-radius: 10px; }
+  .rp-cover, .tl-cover, .top-cover, .hundred-cover { width: 68px; height: 68px; border-radius: 10px; }
   .tl-row, .top-row { gap: 10px; padding: 8px; }
 
   /* ---------- 弹层 / 表单：触屏友好 ---------- */
@@ -2626,7 +2626,7 @@ select.year-select {
   .kpi .k-value { font-size: 21px; }
   .game-row { grid-template-columns: 56px minmax(0, 1fr) auto; }
   .game-row > .cover { width: 56px; height: 56px; }
-  .rp-cover, .tl-cover, .top-cover { width: 56px; height: 56px; }
+  .rp-cover, .tl-cover, .top-cover, .hundred-cover { width: 56px; height: 56px; }
   .hero .hero-cover { width: 76px; height: 76px; }
 }
 
@@ -2830,7 +2830,7 @@ body.gh-static .cn-item[data-panel="panel-week"] { display: none !important; }
 .year-block-title { font-size: 13px; font-weight: 500; color: var(--text-1); margin-bottom: 8px; }
 .hundred-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-bottom: 0.5px solid var(--border); }
 .hundred-row:last-child { border-bottom: none; }
-.hundred-cover { width: 32px; height: 32px; border-radius: 7px; object-fit: cover; flex: none; background: var(--bg-3); }
+.hundred-cover { width: 150px; height: 150px; border-radius: 14px; object-fit: cover; flex: none; background: var(--bg-3); }
 .hundred-nocover { display: inline-block; }
 .hundred-name { font-size: 13px; color: var(--text-1); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hundred-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; }
