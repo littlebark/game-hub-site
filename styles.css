@@ -191,9 +191,10 @@ html {
   animation: fade 0.2s ease;
 }
 
-/* 游戏库页整体收窄居中：宽屏下不再横向铺满，观感接近窄窗口/手机端（用户 2026-10-19） */
+/* 游戏库页宽度：2026-12-20 用户要求「像 aw2 一样更宽更大气」，从 1120px 放宽到 1400px（与 aw2 main 一致）。
+   居中保留，卡片网格会自动多排几列。 */
 #page-library {
-  max-width: 1120px;
+  max-width: 1400px;
   margin: 0 auto;
 }
 
@@ -1573,7 +1574,7 @@ select.year-select {
 .db-manual { border-top: 1px solid var(--border, #e3e8f2); padding-top: 10px; margin-top: 6px; }
 
 /* ===== 游戏数据库：编辑资料弹窗 ===== */
-.db-edit-modal { max-width: 560px; max-height: 86vh; overflow: auto; }
+.db-edit-modal { max-width: 860px; max-height: 88vh; overflow: auto; }
 .db-edit-lookup { border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 10px; margin: 4px 0 14px; background: var(--bg-1, #f6f8fc); }
 .db-edit-lookup .db-results { max-height: 180px; }
 .db-e-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
@@ -1598,6 +1599,29 @@ select.year-select {
 .db-cup-zoom input { flex: 1; min-width: 0; }
 .db-cup-side .src-btn { width: auto; margin: 0; }
 .db-cup-side .db-cup-use { margin: 0 0 8px; background: #eef2fb; border-color: #c9d6f0; }
+/* 搜索封面（编辑弹窗内）：一次请求两组 —— 横幅（header_image / SGDB 460×215）+ 竖版封面（library_600x900 / SGDB 600×900） */
+.db-hb { border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 10px; margin: 2px 0 14px; background: var(--bg-1, #f6f8fc); }
+.db-hb-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; font-size: 12px; color: var(--text-1); }
+.db-hb-preview img { width: 184px; height: auto; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 6px; background: #dfe5f2; flex: none; box-shadow: 0 1px 5px rgba(25,45,90,.15); }
+.db-hb-empty { line-height: 1.6; }
+.db-hb-results { margin-top: 2px; }
+.db-hb-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 10px 0 5px; font-size: 12px; font-weight: 600; color: var(--text-0, #1d2433); }
+.db-hb-sec span { font-size: 11px; font-weight: 400; color: var(--text-1); }
+.db-hb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; max-height: 252px; overflow: auto; padding: 1px; }
+.db-hb-grid.pt { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); max-height: 320px; }
+/* 窄屏（手机 / 分屏窗口）：弹窗收窄，网格自动减列 */
+@media (max-width: 760px) {
+  .db-hb-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+  .db-hb-grid.pt { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+}
+.db-hb-card { position: relative; border-radius: 7px; overflow: hidden; cursor: pointer; background: #dfe5f2; border: 2px solid transparent; box-shadow: 0 1px 4px rgba(25,45,90,.12); }
+.db-hb-card img { display: block; width: 100%; height: auto; aspect-ratio: 460 / 215; object-fit: cover; }
+.db-hb-card:hover { border-color: var(--accent); }
+.db-hb-card.active { opacity: .55; pointer-events: none; }
+.db-hb-tag { position: absolute; left: 4px; top: 4px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(6,10,20,.72); color: #fff; }
+.db-hb-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 5px 3px; font-size: 11px; color: #fff; background: linear-gradient(to top, rgba(6,10,20,.85), rgba(6,10,20,0)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-hb-card.pt img { aspect-ratio: 2 / 3; }
+.db-hb-card.pt .db-hb-tag { font-size: 9px; padding: 0 3px; }
 @media (max-width: 760px) {
   .db-cup { flex-direction: column; }
   .db-cup-stage { width: 100%; }
@@ -3001,4 +3025,125 @@ body.gh-static .nav-btn[data-page="maint"] { display: none !important; }
   .maint-day { padding: 12px; }
   .md-time { margin-left: 0; width: 100%; }
   .maint-cells { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+}
+
+/* ===========================================================================
+ * 深色主题（aw2 Steam 风格）—— 用户 2026-12-20 选择「新增深色主题，可来回切」
+ * 触发方式：<html data-theme="dark">，由 head 脚本从 localStorage(gh_theme) 提前应用。
+ * 策略：先改一套语义变量，再覆盖散落的硬编码浅色；只加覆盖，不改原有浅色规则。
+ * =========================================================================== */
+
+/* ---------- 主题切换按钮（浅色/深色下都通用，颜色走变量） ---------- */
+.theme-swatches { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0 4px; }
+.theme-swatch {
+  display:flex; flex-direction:column; align-items:flex-start; gap:3px;
+  min-width:140px; padding:10px 14px; border-radius:10px;
+  border:1px solid var(--border); background:var(--card); color:var(--text-0);
+  cursor:pointer; transition:.15s; font-family:inherit;
+}
+.theme-swatch:hover { border-color:var(--accent); transform:translateY(-1px); }
+.theme-swatch.on { border:2px solid var(--accent); box-shadow:0 0 0 3px rgba(59,111,224,.15); background:var(--bg-2); }
+.theme-swatch .ts-name { font-size:14px; font-weight:700; }
+.theme-swatch .ts-desc { font-size:11px; color:var(--text-2); }
+
+/* ---------- 深色：语义变量 ---------- */
+html[data-theme="dark"] {
+  --bg-0:#11161d; --bg-1:#1b2838; --bg-2:#16202d; --bg-3:#22344a;
+  --border:#2a3f5a; --card:#1b2838;
+  --text-0:#c7d5e0; --text-1:#a8bacb; --text-2:#7f92a5; --text-3:#607385;
+  --accent:#66c0f4; --accent-2:#4a90d9; --danger:#e57373;
+  --radius:12px; --shadow:0 8px 28px rgba(0,0,0,.45);
+  color-scheme: dark;
+}
+html[data-theme="dark"] body { background:#11161d; color:var(--text-0); }
+
+/* ---------- 深色：框架（侧栏 / 导航 / 顶栏 / 弹层） ---------- */
+html[data-theme="dark"] .sidebar { background:linear-gradient(180deg,#1b2838,#16202d) !important; }
+html[data-theme="dark"] .logo { color:var(--text-0); }
+html[data-theme="dark"] .nav-btn { color:var(--text-1); }
+html[data-theme="dark"] .nav-btn:hover { background:var(--bg-3); color:var(--text-0); }
+html[data-theme="dark"] .nav-btn.active { background:var(--accent); color:#0c1118; }
+html[data-theme="dark"] .sidebar-foot { color:var(--text-2); }
+html[data-theme="dark"] .modal { background:var(--card); color:var(--text-0); }
+html[data-theme="dark"] .modal-mask { background:rgba(5,9,14,.7); }
+html[data-theme="dark"] .modal-close { background:var(--bg-3); color:var(--text-0); }
+
+/* ---------- 深色：常见卡片 / 行 / 面板硬编码浅色 ---------- */
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .kpi,
+html[data-theme="dark"] .game-row,
+html[data-theme="dark"] .db-row,
+html[data-theme="dark"] .maint-day,
+html[data-theme="dark"] .maint-sum-card,
+html[data-theme="dark"] .maint-cell,
+html[data-theme="dark"] .maint-fails,
+html[data-theme="dark"] .ach-item,
+html[data-theme="dark"] .meta-cell,
+html[data-theme="dark"] .year-cell,
+html[data-theme="dark"] .xach-card {
+  background:var(--card); color:var(--text-0);
+  border-color:var(--border);
+}
+html[data-theme="dark"] .game-row:hover,
+html[data-theme="dark"] .db-row:hover,
+html[data-theme="dark"] .panel:hover { background:var(--bg-3); }
+html[data-theme="dark"] .game-list .game-row:nth-child(even) { background:var(--bg-2); }
+
+/* ---------- 深色：页面背景白纱改成深色纱（自定义背景图时保证文字可读） ---------- */
+/* 深色主题：无论背景是内置浅色预设还是自定义图片，都盖一层深色纱，
+   否则内置 preset（无 veil 类）会把浅蓝/浅白渐变直接透出来，与深色卡片割裂。 */
+html[data-theme="dark"].has-bg body::after {
+  content:""; position:fixed; inset:0; z-index:-1;
+  background:rgba(10,16,24,.82);
+}
+html[data-theme="dark"].has-bg .sidebar { background:rgba(22,32,45,.72) !important; }
+html[data-theme="dark"].has-bg .panel,
+html[data-theme="dark"].has-bg .kpi,
+html[data-theme="dark"].has-bg .game-row,
+html[data-theme="dark"].has-bg .meta-cell,
+html[data-theme="dark"].has-bg .pcard,
+html[data-theme="dark"].has-bg .year-cell,
+html[data-theme="dark"].has-bg .ach-item,
+html[data-theme="dark"].has-bg .xach-card { background:rgba(27,40,56,.72); }
+html[data-theme="dark"].has-bg .game-row:hover,
+html[data-theme="dark"].has-bg .panel:hover { background:rgba(34,52,74,.9); }
+html[data-theme="dark"].has-bg .modal { background:rgba(17,22,29,.97); }
+
+/* ---------- 深色：导入页 / 数据库 / 维护页零散浅色 ---------- */
+html[data-theme="dark"] .imp-nav { background:rgba(27,40,56,.92); border-color:var(--border); }
+html[data-theme="dark"] .imp-nav-btn.active { background:var(--bg-3); color:var(--accent); }
+html[data-theme="dark"] .imp-nav-btn:hover { background:var(--bg-3); }
+html[data-theme="dark"] .db-input { background:var(--bg-3); color:var(--text-0); border-color:var(--border); }
+html[data-theme="dark"] .bg-swatch span { color:var(--text-0); background:rgba(10,16,24,.72); }
+html[data-theme="dark"] .src-btn.active { color:#0c1118; }
+html[data-theme="dark"] .db-row .db-cover { background:var(--bg-3); }
+html[data-theme="dark"] .maint-cell.ok { background:#173529; border-color:#265c43; }
+html[data-theme="dark"] .maint-cell.failed { background:#3a1f22; border-color:#5c2b2b; }
+html[data-theme="dark"] .maint-cell.skipped { background:var(--bg-2); }
+html[data-theme="dark"] .md-badge.good { background:#173529; color:#7fd6a8; }
+html[data-theme="dark"] .md-badge.bad { background:#3a1f22; color:var(--danger); }
+html[data-theme="dark"] .maint-fails { background:#2a1a1c; border-color:#5c2b2b; }
+html[data-theme="dark"] .ach-item .badge { background:var(--bg-3); }
+
+/* ---------- 侧栏「年度总结」特别入口（2026-12-20 小巴盒游戏年鉴） ---------- */
+.nav-yearbook {
+  text-decoration: none;
+  margin-top: 14px;
+  color: #7c5cff;
+  background: linear-gradient(135deg, rgba(127,91,255,.10), rgba(70,224,255,.06));
+  border-color: rgba(127,91,255,.30);
+}
+.nav-yearbook:hover {
+  color: #6a45ff;
+  background: linear-gradient(135deg, rgba(127,91,255,.18), rgba(70,224,255,.10));
+  border-color: rgba(127,91,255,.55);
+}
+html[data-theme="dark"] .nav-yearbook {
+  color: #b79bff;
+  background: linear-gradient(135deg, rgba(127,91,255,.18), rgba(70,224,255,.08));
+  border-color: rgba(127,91,255,.42);
+}
+html[data-theme="dark"] .nav-yearbook:hover {
+  color: #d4c4ff;
+  background: linear-gradient(135deg, rgba(127,91,255,.30), rgba(70,224,255,.14));
 }

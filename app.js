@@ -3055,6 +3055,23 @@
         : '<input id="db-e-' + key + '" class="db-input" value="' + v + '" placeholder="' + esc(ph || '') + '">';
       return '<div class="db-e-row"><label>' + label + '</label>' + input + '</div>';
     };
+    // 搜索封面（2026-12-21）：一次搜出两组 —— 横幅（网格视图 / headerImage）与竖版封面（列表视图 / cover）。
+    // 来源对标 aw2：Steam appdetails.header_image / library_600x900 + SteamGridDB（宽幅 460×215 与竖版 600×900）。
+    // 点一张即下载并写入对应字段（手选锁），立即生效。
+    var bannerBox =
+      '<div class="db-hb">' +
+        '<div class="db-add-hint" style="margin:0 0 6px">搜索封面：一次搜出两组——<b>横幅</b>写进 headerImage（网格视图 / 首页大卡片优先显示，不会被横框裁掉头）；<b>竖版封面</b>写进 cover（列表视图 / 弹窗头部的封面；列表按方形裁切）。来源：Steam 官方图 + SteamGridDB，点一张即下载生效。</div>' +
+        '<div class="db-add-row" style="margin:8px 0 4px"><input id="db-hb-q" class="db-input" style="flex:1" value="' + esc(g.displayName || '') + '" placeholder="游戏名"></div>' +
+        '<div class="db-add-row" style="margin:0 0 6px;flex-wrap:wrap">' +
+          '<select id="db-hb-source" class="db-input" style="flex:1 1 120px;width:auto" title="图片来源：自动=Steam 与 SteamGridDB 都查">' +
+            '<option value="auto">源：自动</option><option value="steam">Steam</option><option value="sgdb">SteamGridDB</option>' +
+          '</select>' +
+          '<button class="src-btn" id="db-hb-search" type="button">搜索封面</button>' +
+        '</div>' +
+        '<div id="db-hb-hint" class="db-add-hint" style="margin:4px 0"></div>' +
+        '<div id="db-hb-preview" class="db-hb-preview">' + bannerPreviewHtml(g) + '</div>' +
+        '<div id="db-hb-results" class="db-hb-results"></div>' +
+      '</div>';
     var listJoin = function (a) { return (a || []).join('、'); };
     // 联网查询区（2026-11-17）：手填易错，这里查 Steam/Bangumi 后把空字段一键填进下方表单。
     // 只填空白 / 假中文名，已有真值不覆盖；填入后仍需用户点「保存」才落库并锁定。
@@ -3072,7 +3089,7 @@
         '<div id="db-edit-results" class="db-results"></div>' +
       '</div>';
     document.getElementById('db-edit-body').innerHTML =
-      head + coverBox + lookup +
+      head + coverBox + bannerBox + lookup +
       row('displayName', '显示名', g.displayName, '列表和页签里显示的名字') +
       row('zh', '中文名', g.names && g.names.zh, '官方或常用中文译名') +
       row('en', '英文名', g.names && g.names.en, '') +
@@ -3086,6 +3103,8 @@
     document.getElementById('db-edit-mask').style.display = 'flex';
     var searchBtn = document.getElementById('db-edit-search');
     if (searchBtn) searchBtn.addEventListener('click', dbEditLookup);
+    var hbBtn = document.getElementById('db-hb-search');
+    if (hbBtn) hbBtn.addEventListener('click', dbHbSearch);
     dbCupInit(g);
   }
 
@@ -3220,17 +3239,120 @@
       : '封面已锁定 ✓，但标准数据自动更新失败：' + ((j.standard && j.standard.error) || '未知错误');
   }
 
-  /** 把新封面同步进浏览器里已加载的标准数据，并让游戏库页就地重绘 */
-  function dbPatchStandardCover(g, cover) {
+  /** 把新值同步进浏览器里已加载的标准数据，并让游戏库页就地重绘（cover / headerImage 共用） */
+  function dbPatchStandardField(g, field, value) {
     var keys = {};
     (g.platforms || []).forEach(function (p) { keys[p.platform + ':' + p.externalId] = true; });
     Object.keys(g.platformIds || {}).forEach(function (k) { keys[k + ':' + g.platformIds[k]] = true; });
     (window.GAME_DATA_STANDARD || []).forEach(function (s) {
       var hit = s.id === g.id;
       (s.sources || []).forEach(function (src) { if (keys[src.platform + ':' + src.externalId]) hit = true; });
-      if (hit) s.cover = cover;
+      if (hit) s[field] = value;
     });
     if (window.StdLibrary && window.StdLibrary.render) window.StdLibrary.render();
+  }
+
+  /** 把新封面同步进浏览器里已加载的标准数据，并让游戏库页就地重绘 */
+  function dbPatchStandardCover(g, cover) { dbPatchStandardField(g, 'cover', cover); }
+
+  /** 编辑弹窗里的横幅预览（当前 headerImage / 无横幅占位）；带时间戳防换图后命中旧缓存 */
+  function bannerPreviewHtml(g) {
+    if (g.headerImage) {
+      return '<img src="' + esc(g.headerImage) + '?t=' + Date.now() + '" alt="">' +
+        '<span>当前横幅（' + (g.overrides && g.overrides.headerImage ? '手选已锁定' : '自动来源') + '）</span>';
+    }
+    return '<span class="db-hb-empty">还没有横幅：下面搜索后点一张「横幅」结果，或保持现状（网格视图会拿竖版封面去裁横框）</span>';
+  }
+
+  /** 编辑弹窗里搜索封面：一次请求同时拿到横幅组与竖版组（/api/library/banner/search 默认 kind=both） */
+  function dbHbSearch() {
+    var q = String((document.getElementById('db-hb-q') || {}).value || '').trim();
+    var src = String((document.getElementById('db-hb-source') || {}).value || 'auto');
+    var resEl = document.getElementById('db-hb-results');
+    var hint = document.getElementById('db-hb-hint');
+    var btn = document.getElementById('db-hb-search');
+    if (!q) { hint.textContent = '先输入游戏名。'; return; }
+    hint.textContent = '正在搜索「' + q + '」的封面（横幅 + 竖版，Steam + SteamGridDB，最长约 30 秒）…';
+    resEl.innerHTML = '';
+    if (btn) btn.disabled = true;
+    fetch('/api/library/banner/search?q=' + encodeURIComponent(q) +
+      '&id=' + encodeURIComponent(dbEditId || '') + '&source=' + encodeURIComponent(src))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (btn) btn.disabled = false;
+        if (!j || !j.ok) { hint.textContent = '搜索失败：' + ((j && j.error) || '未知错误'); return; }
+        var banners = j.banners || [];
+        var portraits = j.portraits || [];
+        if (!banners.length && !portraits.length) {
+          hint.textContent = '没搜到封面' +
+            (src !== 'steam' && j.sgdbConfigured === false ? '（SteamGridDB 还没配 key，可在导入页填上）' : '') +
+            '。可换来源再试，或用上方手动补封面。';
+          return;
+        }
+        var tags = [];
+        if (j.steamCount) tags.push('Steam ' + j.steamCount);
+        if (j.sgdbCount) tags.push('SteamGridDB ' + j.sgdbCount);
+        hint.textContent = '找到 ' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面（' + tags.join(' + ') + '），点一张即下载并生效：';
+        var all = banners.concat(portraits);
+        var card = function (it, i, pt) {
+          return '<div class="db-hb-card' + (pt ? ' pt' : '') + '" data-i="' + i + '" title="' + esc(it.name || '') + '">' +
+            '<img src="' + esc(it.thumb || it.url) + '" alt="">' +
+            '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : 'Steam') +
+            (it.width && it.height ? ' · ' + it.width + '×' + it.height : '') + '</span>' +
+            (it.name ? '<span class="db-hb-name">' + esc(it.name) + '</span>' : '') +
+            '</div>';
+        };
+        var html = '';
+        if (banners.length) {
+          html += '<div class="db-hb-sec">横幅 · 网格视图<span>' + banners.length + ' 张 · 写 headerImage</span></div>' +
+            '<div class="db-hb-grid">' + banners.map(function (it, i) { return card(it, i, false); }).join('') + '</div>';
+        }
+        if (portraits.length) {
+          html += '<div class="db-hb-sec">竖版封面 · 列表视图<span>' + portraits.length + ' 张 · 写 cover</span></div>' +
+            '<div class="db-hb-grid pt">' + portraits.map(function (it, i) { return card(it, banners.length + i, true); }).join('') + '</div>';
+        }
+        resEl.innerHTML = html;
+        [].forEach.call(resEl.querySelectorAll('.db-hb-card'), function (el) {
+          el.addEventListener('click', function () { dbHbApply(all[Number(el.getAttribute('data-i'))], el); });
+        });
+      })
+      .catch(function (e) { if (btn) btn.disabled = false; hint.textContent = '搜索出错：' + e.message; });
+  }
+
+  /** 选中一张封面：服务端下载落盘 → 横幅写 headerImage / 方形写 cover（手选锁）→ 同步标准库 */
+  function dbHbApply(it, el) {
+    var g = dbGetGame(dbEditId);
+    var hint = document.getElementById('db-hb-hint');
+    if (!g) return;
+    var kind = it.kind === 'portrait' ? 'portrait' : 'banner';
+    var kindName = kind === 'portrait' ? '竖版封面' : '横幅';
+    var srcName = it.source === 'sgdb' ? 'SteamGridDB' : 'Steam';
+    hint.textContent = '正在下载并应用' + kindName + '…';
+    if (el) el.classList.add('active');
+    fetch('/api/library/banner', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: g.id, url: it.url, kind: kind }),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (el) el.classList.remove('active');
+      if (!j || !j.ok) { hint.textContent = '应用失败：' + ((j && j.error) || '未知错误'); return; }
+      var okTxt = (j.standard && j.standard.ok)
+        ? '已生效 ✓ ' + kindName + '已保存（' + srcName + '），' + (kind === 'portrait' ? '列表视图 / 弹窗头部的封面已换成这张（列表按方形裁切显示）。' : '网格视图 / 首页大卡片会优先用这张横幅。')
+        : kindName + '已锁定 ✓，但标准数据同步失败：' + ((j.standard && j.standard.error) || '未知错误');
+      if (j.field === 'cover') {
+        g.cover = j.value;
+        g.overrides = Object.assign({}, g.overrides || {}, { cover: true });
+        dbPatchStandardCover(g, j.value);
+        var hImg = document.querySelector('#db-edit-body .db-e-head img');
+        if (hImg) hImg.src = j.value + '?t=' + Date.now();
+      } else {
+        g.headerImage = j.value;
+        g.overrides = Object.assign({}, g.overrides || {}, { headerImage: true });
+        dbPatchStandardField(g, 'headerImage', j.value);
+        var prev = document.getElementById('db-hb-preview');
+        if (prev) prev.innerHTML = bannerPreviewHtml(g);
+      }
+      hint.textContent = okTxt;
+    }).catch(function (e) { if (el) el.classList.remove('active'); hint.textContent = '应用出错：' + e.message; });
   }
 
   /** 编辑弹窗里的联网查询：复用 /api/library/search（Steam 优先、Bangumi 兜底） */

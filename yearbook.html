@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>小巴盒 · 游戏年鉴</title>
+<style>
+  :root{
+    --bg:#05060f; --ink:#eef0ff; --muted:#9aa0c8; --dim:#6b719a;
+    --a1:#7f5bff; --a2:#46e0ff; --a3:#ff5fa2; --gold:#ffd77a;
+    --card:rgba(255,255,255,.045); --line:rgba(255,255,255,.10);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden;line-height:1.6}
+  .bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .bg::before,.bg::after{content:"";position:absolute;border-radius:50%;filter:blur(90px);opacity:.5}
+  .bg::before{width:70vw;height:70vw;left:-22vw;top:-18vw;background:radial-gradient(circle,rgba(110,70,255,.5),transparent 65%)}
+  .bg::after{width:65vw;height:65vw;right:-20vw;bottom:-25vw;background:radial-gradient(circle,rgba(0,190,255,.32),transparent 65%)}
+  .progress{position:fixed;top:0;left:0;height:2px;width:0;z-index:99;background:linear-gradient(90deg,var(--a1),var(--a2),var(--a3));box-shadow:0 0 12px rgba(120,90,255,.8)}
+  .brand{position:fixed;right:22px;bottom:18px;z-index:60;font-size:11px;letter-spacing:.16em;color:rgba(255,255,255,.3)}
+  .home{position:fixed;left:22px;top:18px;z-index:60;font-size:12px;letter-spacing:.08em;color:rgba(255,255,255,.45);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:rgba(255,255,255,.04);transition:.2s}
+  .home:hover{color:#fff;border-color:var(--a2);background:rgba(70,224,255,.08)}
+  main{position:relative;z-index:1}
+  section{position:relative;padding:min(11vh,105px) 7vw;max-width:1120px;margin:0 auto}
+  .screen{min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+  .kicker{font-size:12px;letter-spacing:.3em;color:var(--a2);margin-bottom:16px}
+  h2{font-size:clamp(23px,3.2vw,38px);line-height:1.28;font-weight:800}
+  h2 .hl{background:linear-gradient(100deg,var(--a2),#b79bff 55%,var(--a3));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{color:var(--muted);font-size:clamp(14px,1.3vw,16.5px);margin-top:14px;max-width:48em}
+  .tiny{font-size:12px;color:var(--dim)}
+  b{color:#dfe3ff}
+  /* 封面 */
+  .cover{align-items:center;text-align:center}
+  .disc{width:min(42vw,250px);aspect-ratio:1;border-radius:50%;position:relative;margin-bottom:30px;
+    background:conic-gradient(from 0deg,#141326,#23214a,#0e0d1c,#2a2352,#141326);
+    box-shadow:0 30px 90px rgba(90,60,220,.45),inset 0 0 0 1px rgba(255,255,255,.08);animation:spin 18s linear infinite;
+    display:flex;align-items:center;justify-content:center}
+  .disc svg{width:46%;height:46%;filter:drop-shadow(0 0 18px rgba(127,91,255,.8))}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .cover .year{font-size:clamp(54px,10vw,124px);font-weight:900;line-height:1;
+    background:linear-gradient(120deg,#fff,#b8a6ff 45%,#69e6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .cover h1{font-size:clamp(19px,2.8vw,32px);font-weight:800;margin-top:8px;letter-spacing:.22em}
+  .cover .sub{margin-top:20px;color:var(--muted);font-size:clamp(13px,1.3vw,16px)}
+  .cover .meta{margin-top:32px;display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 15px;font-size:12px;color:#c6cbf0}
+  .scrollhint{margin-top:40px;font-size:12px;color:var(--dim);letter-spacing:.22em}
+  .scrollhint span{display:block;width:1px;height:40px;margin:12px auto 0;background:linear-gradient(var(--a2),transparent);animation:drop 1.8s infinite}
+  @keyframes drop{0%{opacity:0;transform:scaleY(.2)}50%{opacity:1}100%{opacity:0;transform:scaleY(1)}}
+  /* 数字卡 */
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:38px}
+  .stat{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:22px 16px}
+  .stat .n{font-size:clamp(26px,4vw,46px);font-weight:900;line-height:1.05;background:linear-gradient(160deg,#fff,#a99bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .u{font-size:.42em;font-weight:600;color:#cfd3f5;-webkit-text-fill-color:#cfd3f5;margin-left:2px}
+  .stat .l{color:var(--muted);font-size:13px;margin-top:6px}
+  @media(max-width:760px){.grid4{grid-template-columns:repeat(2,1fr)}}
+  /* 卡片 */
+  .panel{border:1px solid var(--line);background:var(--card);border-radius:24px;padding:clamp(20px,2.6vw,34px);margin-top:28px;position:relative;overflow:hidden}
+  .panel .glow{position:absolute;width:300px;height:300px;border-radius:50%;filter:blur(70px);opacity:.35;right:-70px;top:-90px;background:radial-gradient(circle,var(--a1),transparent 70%)}
+  .crown{font-size:clamp(28px,5vw,60px);font-weight:900;line-height:1.15}
+  .num-big{font-size:clamp(26px,4.2vw,48px);font-weight:900;background:linear-gradient(120deg,#fff,#7fe6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:26px}
+  .split3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:26px}
+  @media(max-width:860px){.split,.split3{grid-template-columns:1fr}}
+  /* 柱状 */
+  .chart{display:flex;align-items:flex-end;gap:clamp(4px,1.1vw,14px);height:clamp(170px,24vh,240px);margin-top:30px}
+  .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:6px}
+  .bar .fill{width:100%;border-radius:8px 8px 3px 3px;height:0;transition:height 1.1s cubic-bezier(.2,.8,.2,1);background:linear-gradient(180deg,rgba(120,220,255,.95),rgba(127,91,255,.5))}
+  .bar.hot .fill{background:linear-gradient(180deg,#ffd6ea,rgba(255,95,162,.6))}
+  .bar .x{font-size:11px;color:var(--dim);white-space:nowrap}
+  .bar .v{font-size:11px;color:#cdd2f7;opacity:0;transition:opacity .5s .6s}
+  .in .bar .v{opacity:.85}
+  /* 列表：带封面 */
+  .list{margin-top:22px;display:flex;flex-direction:column;gap:8px}
+  .li{display:grid;grid-template-columns:32px 60px 1fr auto;gap:14px;align-items:center;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+  .li .rk{font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .li .cv{width:60px;height:44px;border-radius:8px;object-fit:cover;background:rgba(255,255,255,.06)}
+  .li .tt{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .li .tt em{font-style:normal;color:var(--muted);font-weight:400;font-size:12px;margin-left:8px}
+  .li .ct{font-size:13px;color:var(--a2);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+  .li .ct small{display:block;font-size:10px;color:var(--dim);margin-top:2px}
+  .li.top .rk{color:var(--a3);font-weight:800}
+  .hb{margin-top:20px;display:flex;flex-direction:column;gap:12px}
+  .hb .item{display:grid;grid-template-columns:minmax(84px,140px) 1fr auto;gap:14px;align-items:center;font-size:13px}
+  .hb .track{height:8px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+  .hb .track i{display:block;height:100%;width:0;border-radius:99px;transition:width 1.1s cubic-bezier(.2,.8,.2,1);background:linear-gradient(90deg,var(--a1),var(--a2))}
+  .hb .val{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+  /* 记录卡 */
+  .rec{border:1px solid var(--line);border-radius:18px;padding:22px;background:rgba(255,255,255,.03)}
+  .rec .k{font-size:11px;letter-spacing:.18em;color:var(--a3)}
+  .rec .v{font-size:clamp(20px,2.6vw,30px);font-weight:800;margin-top:8px;line-height:1.25}
+  .rec .d{color:var(--muted);font-size:13px;margin-top:6px}
+  /* 热力图 */
+  .heat{margin-top:26px;overflow-x:auto}
+  .heat table{border-collapse:separate;border-spacing:4px}
+  .heat th{font-size:11px;color:var(--dim);font-weight:400;padding-bottom:2px}
+  .heat .mon{font-size:11px;color:var(--muted);text-align:right;padding-right:8px;white-space:nowrap}
+  .heat i{display:block;width:clamp(10px,1.3vw,17px);height:clamp(10px,1.3vw,17px);border-radius:4px;background:rgba(255,255,255,.05)}
+  .heat i.l1{background:rgba(70,224,255,.22)}
+  .heat i.l2{background:rgba(70,224,255,.42)}
+  .heat i.l3{background:rgba(127,91,255,.65)}
+  .heat i.l4{background:rgba(255,95,162,.8)}
+  .heat i.l5{background:rgba(255,214,234,.95)}
+  .heat i[data-t]:hover{outline:1px solid #fff}
+  /* 最上头 / 通关大图标卡 */
+  .biglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:26px}
+  .bigcard{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:rgba(255,255,255,.03)}
+  .bigcard .cover-wrap{width:100%;aspect-ratio:460/215;position:relative;background:rgba(255,255,255,.06);overflow:hidden}
+  .bigcard .cover-wrap img{width:100%;height:100%;object-fit:cover}
+  .bigcard .rank{position:absolute;left:10px;top:10px;width:28px;height:28px;border-radius:50%;background:rgba(5,6,15,.72);border:1px solid rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:var(--gold)}
+  .bigcard .body{padding:12px 14px}
+  .bigcard .n{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bigcard .n em{font-style:normal;color:var(--muted);font-size:11px;font-weight:400;margin-left:6px}
+  .bigcard .d{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.55}
+  .bigcard .d b{color:#cdd2f7}
+  /* 通关：小巧方形图标墙（封面多为方图，用 1:1 正裁，一行更多） */
+  .clear-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:12px;margin-top:26px}
+  .ccard{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.03)}
+  .ccard .cv{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:rgba(255,255,255,.06)}
+  .ccard .cv-ph{display:block;width:100%;aspect-ratio:1;background:rgba(255,255,255,.06)}
+  .ccard .body{padding:8px 9px 9px}
+  .ccard .n{font-size:12px;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ccard .d{color:var(--dim);font-size:10px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 和去年比 */
+  .vs{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:26px}
+  .vs .col{border:1px solid var(--line);border-radius:18px;padding:22px;background:rgba(255,255,255,.03)}
+  .vs .col.now{background:linear-gradient(150deg,rgba(127,91,255,.16),rgba(70,224,255,.06));border-color:rgba(127,91,255,.35)}
+  .vs .col .y{font-size:12px;color:var(--dim);letter-spacing:.1em}
+  .vs .col .big{font-size:clamp(28px,4vw,48px);font-weight:900;margin-top:6px;background:linear-gradient(160deg,#fff,#a99bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .vs .col .sub{color:var(--muted);font-size:13px;margin-top:6px}
+  .delta{display:inline-block;margin-top:10px;font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(70,224,255,.12);color:var(--a2)}
+  /* 关键词 */
+  .kw{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:28px}
+  @media(max-width:760px){.kw{grid-template-columns:1fr}}
+  .kwi{border:1px solid var(--line);border-radius:16px;padding:18px;background:linear-gradient(150deg,rgba(127,91,255,.14),rgba(70,224,255,.05))}
+  .kwi .k{font-size:clamp(16px,2vw,21px);font-weight:800}
+  .kwi .d{color:var(--muted);font-size:12.5px;margin-top:6px}
+  .quote{margin-top:36px;padding-left:16px;border-left:2px solid rgba(127,91,255,.7);color:#c9cdf0;font-size:clamp(14px,1.4vw,16.5px)}
+  .foot{margin-top:48px;padding-top:22px;border-top:1px solid rgba(255,255,255,.08);color:var(--dim);font-size:12px;line-height:2}
+  .reveal{opacity:0;transform:translateY(24px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
+  .reveal.in{opacity:1;transform:none}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="progress" id="prog"></div>
+<a class="home" href="index.html">← 返回游戏库</a>
+<div class="brand" id="brand">游戏年鉴</div>
+
+<main>
+  <!-- 封面 -->
+  <section class="screen cover">
+    <div class="disc">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#e9dcff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6.6 11.5h10.8a4.2 4.2 0 0 1 4.1 5.1l-.5 2.4a2.4 2.4 0 0 1-4.4.6L15 17.5H9l-1.6 2.1a2.4 2.4 0 0 1-4.4-.6l-.5-2.4a4.2 4.2 0 0 1 4.1-5.1Z"/>
+        <path d="M7.5 14.6v2.2M6.4 15.7h2.2M16.2 14.2h.01M17.9 16h.01"/>
+        <path d="M8.5 11.5V7.8a1.5 1.5 0 0 1 3 0v3.7"/>
+      </svg>
+    </div>
+    <div class="kicker">GAME YEARBOOK · 小巴盒私人版</div>
+    <div class="year" id="coverYear">—</div>
+    <h1>我的游戏年鉴</h1>
+    <p class="sub">这一年，你在游戏里投入了 <b id="coverHours">—</b> 小时</p>
+    <div class="meta" id="coverMeta"></div>
+    <div class="scrollhint">往下翻，看看这一年你玩了些什么<span></span></div>
+  </section>
+
+  <!-- 01 年度数字 -->
+  <section class="reveal">
+    <div class="kicker">01 · 这一年，Overall</div>
+    <h2><span class="hl" id="t1">—</span> 款游戏，陪你走过这一年</h2>
+    <p class="lead" id="lead1"></p>
+    <div class="grid4" id="grid1"></div>
+    <p class="tiny" style="margin-top:20px" id="libLine"></p>
+  </section>
+
+  <!-- 02 年度游戏 -->
+  <section class="reveal">
+    <div class="kicker">02 · 时间都花在了哪</div>
+    <h2>今年，你待得最久的一款</h2>
+    <div class="panel">
+      <div class="glow"></div>
+      <div class="kicker" style="color:#ffb3d1;margin-bottom:12px">年度游戏</div>
+      <div class="crown" id="topGame">—</div>
+      <p class="lead" id="topGameLead"></p>
+    </div>
+    <p class="lead" style="margin-top:28px">按今年的实际游玩时长排序——不是历史累计，玩得早但今年没碰的不会上榜。</p>
+    <div class="list" id="gameList"></div>
+  </section>
+
+  <!-- 03 连续游玩 -->
+  <section class="reveal">
+    <div class="kicker">03 · 最长连续</div>
+    <h2>有一段时间，你<span class="hl">天天都在玩</span></h2>
+    <p class="lead" id="streakLead"></p>
+    <div class="split"><div class="rec"><div class="k">最长连续游玩</div><div class="v" id="streakDays">—</div><div class="d">每天至少玩满 30 分钟才算数</div></div>
+      <div class="rec"><div class="k">从这天开始</div><div class="v" id="streakStart" style="font-size:clamp(16px,2vw,24px)">—</div><div class="d">一口气保持了这么久</div></div></div>
+  </section>
+
+  <!-- 04 和去年比 -->
+  <section class="reveal">
+    <div class="kicker">04 · 和去年比</div>
+    <h2>这一年，你<span class="hl">比去年更上头</span>了吗</h2>
+    <p class="lead" id="vsLead"></p>
+    <div class="vs" id="vsBox"></div>
+  </section>
+
+  <!-- 05 月度节奏 -->
+  <section class="reveal">
+    <div class="kicker">05 · 月度节奏</div>
+    <h2>哪一个月，你<span class="hl">最沉迷</span></h2>
+    <p class="lead" id="monthLead"></p>
+    <div class="chart" id="monthChart"></div>
+    <p class="tiny" style="margin-top:12px">按有按天记录平台的每日时长汇总（任天堂 / PC / 模拟器等）；横轴为月份，纵轴为小时。</p>
+  </section>
+
+  <!-- 06 游玩年历 -->
+  <section class="reveal">
+    <div class="kicker">06 · 游玩年历</div>
+    <h2>这一天，<span class="hl">你玩了多久</span></h2>
+    <p class="lead" id="heatLead"></p>
+    <div class="heat" id="heat"></div>
+  </section>
+
+  <!-- 07 游戏类型 -->
+  <section class="reveal">
+    <div class="kicker">07 · 口味</div>
+    <h2 id="genreHead">—</h2>
+    <p class="lead" id="genreLead"></p>
+    <div class="hb" id="genreBars"></div>
+  </section>
+
+  <!-- 08 平台分布 -->
+  <section class="reveal">
+    <div class="kicker">08 · 战场</div>
+    <h2>你的时间，<span class="hl">散落在哪些平台</span></h2>
+    <p class="lead" id="platLead"></p>
+    <div class="hb" id="platBars"></div>
+  </section>
+
+  <!-- 09 最上头 -->
+  <section class="reveal">
+    <div class="kicker">09 · 今年最上头</div>
+    <h2>这几款，你<span class="hl">放不下</span></h2>
+    <p class="lead">按「活跃期日均时长」排序，只统计已通关的游戏——通关代表玩进去了，弃坑的不算。当天玩满 30 分钟算活跃，至少 3 天才上榜。</p>
+    <div class="biglist" id="hotList"></div>
+  </section>
+
+  <!-- 10 通关 -->
+  <section class="reveal">
+    <div class="kicker">10 · 今年通关</div>
+    <h2>这一年，你<span class="hl">打通了</span>这些游戏</h2>
+    <p class="lead" id="clearLead"></p>
+    <div class="clear-grid" id="clearList"></div>
+  </section>
+
+  <!-- 11 初遇 -->
+  <section class="reveal">
+    <div class="kicker">11 · 初遇</div>
+    <h2>这一年，你<span class="hl">新认识</span>的游戏</h2>
+    <p class="lead">按首次游玩日期排序，看看你今年是什么时候遇到它们的。</p>
+    <div class="list" id="firstList"></div>
+  </section>
+
+  <!-- 12 关键词 -->
+  <section class="reveal">
+    <div class="kicker">12 · 年度关键词</div>
+    <h2>你的游戏<span class="hl">人格标签</span></h2>
+    <p class="lead">这些标签全部由今年的真实数据推导，没有任何平台话术。</p>
+    <div class="kw" id="keywords"></div>
+    <div class="foot" id="foot"></div>
+  </section>
+</main>
+
+<script src="data_yearbook.js"></script>
+<script>
+const DATA = window.GAME_DATA_YEARBOOK;
+const $ = id => document.getElementById(id);
+const nf = n => (n == null ? '—' : Number(n).toLocaleString('en-US'));
+const hours = m => (Math.round((Number(m)||0)/60*10)/10).toLocaleString('en-US');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+addEventListener('scroll', () => {
+  const h = document.documentElement;
+  $('prog').style.width = (h.scrollTop / (h.scrollHeight - h.clientHeight || 1) * 100).toFixed(2) + '%';
+}, {passive: true});
+
+function bars(el, arr) {
+  const max = Math.max(...arr.map(x => x.v), 1);
+  el.innerHTML = arr.map(x => `<div class="item"><span>${esc(x.k)}</span>
+    <span class="track"><i data-w="${(x.v / max * 100).toFixed(1)}" ${x.color ? `style="background:linear-gradient(90deg,${x.color})"` : ''}></i></span>
+    <span class="val">${esc(x.t || nf(x.v))}</span></div>`).join('');
+}
+const coverTag = (r, cls) => (r && r.cover) ? `<img class="${cls}" src="${esc(r.cover)}" alt="" loading="lazy">` : `<span class="${cls}"></span>`;
+const zhOf = r => (r.nameZh && r.nameZh !== r.title) ? `<em>${esc(r.nameZh)}</em>` : '';
+
+/* ===== 封面 & 总览 ===== */
+const ov = DATA.overview;
+$('brand').textContent = '游戏年鉴 · ' + DATA.year;
+$('coverYear').textContent = DATA.year;
+$('coverHours').textContent = nf(Math.round(ov.hours));
+$('coverMeta').innerHTML = [
+  `数据源 · 小巴盒标准数据`,
+  `${DATA.year} 全年 · 按北京时间`,
+  `只算今年真正玩过的`
+].map(t => `<span class="chip">${t}</span>`).join('');
+
+$('t1').textContent = nf(ov.games);
+$('lead1').innerHTML = `今年你有 <b>${nf(ov.activeDays)}</b> 天打开过游戏，实打实玩了 <b>${nf(ov.hours)}</b> 小时，` +
+  `通关 <b>${nf(ov.cleared)}</b> 款、解锁 <b>${nf(ov.achievements)}</b> 个成就。` +
+  `平均下来，每两天就有 <b>${Math.round(ov.hours / Math.max(ov.activeDays,1) * 10)/10}</b> 小时交给了游戏。`;
+$('grid1').innerHTML = [
+  [nf(ov.hours), 'h', '今年总时长'], [nf(ov.games), '款', '玩过的游戏'],
+  [nf(ov.activeDays), '天', '有游玩记录'], [nf(ov.achievements), '个', '解锁成就']
+].map(([v,u,l]) => `<div class="stat"><div class="n" data-count="${String(v).replace(/,/g,'')}">0<span class="u">${u}</span></div><div class="l">${l}</div></div>`).join('');
+$('libLine').innerHTML = `其中 <b>${nf(ov.newGames)}</b> 款是今年第一次玩，足迹遍布 <b>${nf(ov.platforms)}</b> 个平台。`;
+
+/* ===== 年度游戏 ===== */
+const tg = DATA.topGames[0];
+if (tg) {
+  $('topGame').innerHTML = esc(tg.title) + zhOf(tg);
+  $('topGameLead').innerHTML = `今年你在这款游戏上花了 <b>${nf(tg.hours)}</b> 小时${tg.hasDaily ? '（按天记录统计，就是今年实打实的时间）' : ''}，` +
+    `${esc(tg.platform)} 上的它，是这一年陪你最久的一款。`;
+}
+$('gameList').innerHTML = DATA.topGames.slice(0, 15).map((g, i) => `
+  <div class="li ${i<3?'top':''}"><span class="rk">${String(i+1).padStart(2,'0')}</span>${coverTag(g,'cv')}
+    <span class="tt">${esc(g.title)}${zhOf(g)}<em>${esc(g.platform)}</em></span>
+    <span class="ct">${nf(g.hours)}h<small>${g.hasDaily ? '今年' : '累计'+nf(Math.round(g.totalMinutes/60))+'h'}</small></span>
+  </div>`).join('');
+
+/* ===== 连续游玩 ===== */
+const st = DATA.streak || {days:0, start:''};
+$('streakDays').innerHTML = nf(st.days) + '<span class="u" style="font-size:.5em;color:#cfd3f5;-webkit-text-fill-color:#cfd3f5"> 天</span>';
+$('streakStart').textContent = st.start || '—';
+$('streakLead').innerHTML = st.days > 1
+  ? `从 <b>${st.start}</b> 开始，你连续 <b>${nf(st.days)}</b> 天每天至少玩满半小时——这段时间，游戏是你雷打不动的日常。`
+  : '今年还没有连续多天保持游玩的记录。';
+
+/* ===== 和去年比 ===== */
+const vl = DATA.vsLastYear || {thisYear:{},lastYear:{},label:'去年'};
+const thisH = vl.thisYear.hours || 0, lastH = vl.lastYear.hours || 0;
+const thisG = vl.thisYear.games || 0, lastG = vl.lastYear.games || 0;
+const diffH = lastH > 0 ? Math.round((thisH - lastH) / lastH * 100) : null;
+$('vsLead').innerHTML = lastH > 0
+  ? `和 ${esc(vl.label)} 年相比，你今年的游玩时长${thisH >= lastH ? '涨了' : '少了'} <b>${nf(Math.abs(Math.round(thisH-lastH)))}</b> 小时` +
+    (diffH !== null ? `（${diffH >= 0 ? '+' : ''}${diffH}%）` : '') + `，玩过的游戏也从 ${nf(lastG)} 款变成 ${nf(thisG)} 款。`
+  : `${DATA.year} 年这一栏，是你开始认真记录游玩的第一年。`;
+$('vsBox').innerHTML = `
+  <div class="col"><div class="y">${esc(vl.label)} 年</div><div class="big">${nf(lastH)}<span style="font-size:.4em;-webkit-text-fill-color:#9aa0c8">h</span></div><div class="sub">${nf(lastG)} 款游戏</div></div>
+  <div class="col now"><div class="y">${DATA.year} 年 · 今年</div><div class="big">${nf(thisH)}<span style="font-size:.4em;-webkit-text-fill-color:#9aa0c8">h</span></div><div class="sub">${nf(thisG)} 款游戏</div>
+    ${diffH !== null ? `<span class="delta">${diffH >= 0 ? '↑ 比去年多' : '↓ 比去年少'} ${Math.abs(diffH)}%</span>` : ''}</div>`;
+
+/* ===== 月度节奏 ===== */
+const activeMonths = DATA.monthly.filter(m => m.minutes > 0);
+const peakM = activeMonths.slice().sort((a,b) => b.minutes - a.minutes)[0];
+if (peakM) $('monthLead').innerHTML = `<b>${peakM.label}</b>是你最沉浸的一个月，玩了 <b>${nf(peakM.hours)}</b> 小时、碰了 <b>${peakM.games}</b> 款游戏。`;
+const mM = Math.max(...DATA.monthly.map(m => m.minutes), 1);
+$('monthChart').innerHTML = DATA.monthly.map(m => `<div class="bar ${peakM && m.month === peakM.month ? 'hot' : ''}"><span class="v">${m.minutes ? nf(m.hours)+'h' : ''}</span><div class="fill" data-h="${(m.minutes/mM*100).toFixed(1)}"></div><span class="x">${m.month}月</span></div>`).join('');
+
+/* ===== 游玩年历 ===== */
+(function () {
+  const lv = c => c <= 0 ? '' : c < 60 ? 'l1' : c < 150 ? 'l2' : c < 300 ? 'l3' : c < 480 ? 'l4' : 'l5';
+  const days = Object.entries(DATA.heat).sort((a,b) => b[1]-a[1]);
+  const peak = days[0];
+  let head = '<tr><th></th>' + Array.from({length:31}, (_,i) => `<th>${i+1}</th>`).join('') + '</tr>';
+  const byMonth = {};
+  for (const [d,min] of Object.entries(DATA.heat)) {
+    const mo = Number(d.slice(5,7)), day = Number(d.slice(8,10));
+    (byMonth[mo] = byMonth[mo] || {})[day] = min;
+  }
+  const body = Array.from({length:12}, (_,i) => {
+    const mo = i+1, cells = byMonth[mo] || {};
+    return `<tr><td class="mon">${mo}月</td>` + Array.from({length:31}, (_,j) => {
+      const day = j+1, v = cells[day];
+      return `<td>${v ? `<i class="${lv(v)}" data-t="${mo}月${day}日 · ${hours(v)}小时"></i>` : '<i></i>'}</td>`;
+    }).join('') + '</tr>';
+  }).join('');
+  $('heat').innerHTML = `<table>${head}${body}</table>`;
+  $('heatLead').innerHTML = peak
+    ? `一格 = 一天，颜色越深玩得越久。最猛的一天是 <b>${peak[0]}</b>，玩了 <b>${nf(hours(peak[1]))}</b> 小时；全年有 <b>${nf(Object.keys(DATA.heat).length)}</b> 天留下了记录。`
+    : '这一年还没有按天记录的数据。';
+})();
+
+/* ===== 游戏类型 ===== */
+const g0 = DATA.genres[0];
+if (g0) {
+  $('genreHead').innerHTML = `你的口味，偏向<span class="hl">${esc(g0.name)}</span>`;
+  $('genreLead').innerHTML = `今年在 ${esc(g0.name)} 上投入了 <b>${nf(g0.hours)}</b> 小时，是你最对味的一类。下面是按累计时长排的类型分布。`;
+} else { $('genreHead').textContent = '游戏类型分布'; }
+bars($('genreBars'), DATA.genres.map(g => ({k: g.name, v: g.minutes, t: nf(g.hours)+'h'})));
+
+/* ===== 平台分布 ===== */
+const p0 = DATA.platforms[0];
+if (p0) $('platLead').innerHTML = `<b>${esc(p0.name)}</b>是你今年的主战场，累计 <b>${nf(p0.hours)}</b> 小时。你在 ${nf(DATA.platforms.length)} 个平台都留下了足迹。`;
+bars($('platBars'), DATA.platforms.map(p => ({k: p.name, v: p.minutes, t: nf(p.hours)+'h', color: p.color+',rgba(127,91,255,.4)'})));
+
+/* ===== 最上头（大图标） ===== */
+$('hotList').innerHTML = DATA.hot.map((h, i) => `
+  <div class="bigcard"><div class="cover-wrap">${coverTag(h,'')}<div class="rank">${i+1}</div></div>
+    <div class="body"><div class="n">${esc(h.title)}${zhOf(h)}</div>
+    <div class="d">日均 <b>${nf(hours(h.avg))}h</b> · 峰值 <b>${nf(hours(h.peak))}h</b><br>${esc(h.platform)} · 活跃 ${h.activeDays} 天 · 今年共 <b>${nf(hours(h.minutes))}h</b></div>
+    </div></div>`).join('') || '<p class="lead">今年还没有「通关且活跃 ≥3 天」的游戏能上榜。</p>';
+
+/* ===== 通关（大图标） ===== */
+$('clearLead').innerHTML = `按通关标识 + 首次游玩落在 ${DATA.year} 年统计（近似口径），一共 <b>${nf(DATA.clearedGames.length)}</b> 款，全部列在下面。`;
+$('clearList').innerHTML = DATA.clearedGames.map((c) => {
+  const name = c.nameZh && c.nameZh !== c.title ? c.nameZh : c.title;
+  const cv = c.cover
+    ? `<img class="cv" src="${esc(c.cover)}" alt="${esc(name)}" loading="lazy">`
+    : `<span class="cv-ph"></span>`;
+  return `<div class="ccard" title="${esc(c.title)} · ${esc(c.platform)} · ${esc(c.date)}">
+    ${cv}<div class="body"><div class="n">${esc(name)}</div>
+    <div class="d">${esc(c.platform)} · ${esc(c.date)}</div></div></div>`;
+}).join('') || '<p class="lead">今年还没有标记通关的游戏。</p>';
+
+/* ===== 初遇 ===== */
+$('firstList').innerHTML = DATA.firstPlays.map((f, i) => `
+  <div class="li ${i<3?'top':''}"><span class="rk">${String(i+1).padStart(2,'0')}</span>${coverTag(f,'cv')}
+    <span class="tt">${esc(f.title)}${zhOf(f)}<em>${esc(f.platform)} · ${esc(f.date)} 第一次玩</em></span>
+    <span class="ct">${nf(hours(f.minutes))}h</span></div>`).join('') || '<p class="lead">今年没有记录到首次游玩落在今年的游戏。</p>';
+
+/* ===== 关键词 ===== */
+$('keywords').innerHTML = DATA.keywords.map(k => `<div class="kwi"><div class="k">${esc(k.k)}</div><div class="d">${esc(k.d)}</div></div>`).join('');
+$('foot').innerHTML = `数据来自小巴盒唯一玩家数据库 <code>standard_games.json</code>，隐藏项 / 应用 / 手机不参与统计。` +
+  `「今年时长」按按天记录（daily）汇总，仅覆盖有日历的平台；累计总时长另作标注。通关按标识近似判断。生成于 ${esc(DATA.generatedAt)}。`;
+
+/* ===== 进场动画 ===== */
+const io = new IntersectionObserver(es => {
+  es.forEach(e => {
+    if (!e.isIntersecting) return;
+    e.target.classList.add('in');
+    e.target.querySelectorAll('.hb .track i').forEach(i => i.style.width = i.dataset.w + '%');
+    e.target.querySelectorAll('.bar .fill').forEach(f => f.style.height = f.dataset.h + '%');
+    e.target.querySelectorAll('[data-count]').forEach(n => {
+      if (n.dataset.done) return;
+      n.dataset.done = '1';
+      const to = +n.dataset.count, t0 = performance.now(), dur = 1100;
+      const step = t => {
+        const k = Math.min(1, (t - t0) / dur), e2 = 1 - Math.pow(1 - k, 3);
+        n.firstChild.textContent = Math.round(to * e2).toLocaleString('en-US');
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    io.unobserve(e.target);
+  });
+}, {threshold: 0.15});
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>

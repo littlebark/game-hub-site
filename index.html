@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>聚合游戏平台 · 个人游戏库</title>
+  <title>小巴盒 · 个人游戏库</title>
   <!-- 纯本地样式，无任何外部/CDN 资源 -->
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="standard_view.css">
@@ -35,18 +35,30 @@
     try { window.GH_BG_apply(JSON.parse(localStorage.getItem('gh_bg') || 'null')); } catch (e) {}
   })();
   </script>
+  <script>
+  /* ==================== 主题（浅色 / 深色，提前执行避免刷新时闪一下默认色） ====================
+   * 深色主题照搬 aw2 的 Steam-like 深色配色。选择存 localStorage（gh_theme），
+   * 导入页「外观设置」面板负责写入；这里只负责读取并立刻应用到 <html data-theme>。 */
+  window.GH_THEME_apply = function (theme) {
+    document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+  };
+  (function () {
+    try { window.GH_THEME_apply(localStorage.getItem('gh_theme') || 'light'); } catch (e) {}
+  })();
+  </script>
 </head>
 <body class="gh-static">
   <div class="app">
     <!-- 左侧导航 -->
     <aside class="sidebar">
-      <div class="logo"><span class="dot"></span>聚合游戏平台</div>
+      <div class="logo"><span class="dot"></span>小巴盒</div>
       <nav>
         <button class="nav-btn active" data-page="library">游戏库</button>
         <button class="nav-btn" data-page="career">生涯</button>
         <button class="nav-btn" data-page="db">游戏数据库</button>
         <button class="nav-btn" data-page="import">导入</button>
         <button class="nav-btn" data-page="maint">维护</button>
+        <a class="nav-btn nav-yearbook" href="yearbook.html" title="查看你的年度游戏总结">✦ 年度总结</a>
       </nav>
       <!-- 数据源切换已移到「游戏库」页内页签（app.js 注入），侧栏不再重复一份 -->
     </aside>
@@ -357,9 +369,11 @@
           <div id="ulib-msg" class="hint"></div>
         </div>
 
-        <div class="panel" id="imp-appearance">
+          <div class="panel" id="imp-appearance">
           <h3>外观设置</h3>
-          <div class="muted">页面背景：选一个内置底色，或导入你喜欢的图片（图片保存在本机 assets/background/，不会上传）。</div>
+          <div class="muted">主题配色：浅色 或 深色（深色参考 aw2 的 Steam 风格）。切换后立即生效，刷新保持。</div>
+          <div id="theme-swatches" class="theme-swatches"><!-- 主题按钮由脚本注入 --></div>
+          <div class="muted" style="margin-top:14px">页面背景：选一个内置底色，或导入你喜欢的图片（图片保存在本机 assets/background/，不会上传）。</div>
           <div id="bg-swatches" class="bg-swatches"><!-- 内置底色由脚本注入 --></div>
           <div class="bg-actions">
             <button class="src-btn active" id="bg-upload-btn" type="button">导入背景图片…</button>
@@ -983,6 +997,35 @@
     }
 
     render();
+  })();
+  </script>
+
+  <script>
+  /* ==================== 主题切换（浅色 / 深色） ====================
+   * 选择存 localStorage(gh_theme)，head 里的脚本负责提前应用，刷新不闪色。 */
+  (function () {
+    var wrap = document.getElementById('theme-swatches');
+    if (!wrap) return;
+    var THEMES = [{id:'light',name:'浅色',desc:'明亮清爽（默认）'},{id:'dark',name:'深色',desc:'Steam 深色风格'}];
+    function current(){
+      try { return localStorage.getItem('gh_theme') || 'light'; } catch (e) { return 'light'; }
+    }
+    function paint(){
+      var cur = current();
+      wrap.innerHTML = THEMES.map(function(t){
+        return '<button class="theme-swatch'+(cur===t.id?' on':'')+'" data-id="'+t.id+'">'+
+          '<span class="ts-name">'+t.name+'</span><span class="ts-desc">'+t.desc+'</span></button>';
+      }).join('');
+      [].forEach.call(wrap.querySelectorAll('.theme-swatch'), function(b){
+        b.onclick = function(){
+          var id = b.getAttribute('data-id');
+          try { localStorage.setItem('gh_theme', id); } catch (e) {}
+          window.GH_THEME_apply(id);
+          paint();
+        };
+      });
+    }
+    paint();
   })();
   </script>
 

@@ -10,7 +10,7 @@
 
 /* 标准数据渲染器样式：从 standard_preview.html 抽取，作用域限定 #page-library，绝不污染其他页面。
    已剔除 * / :root / body 三条全局 reset（配色变量沿用主站 styles.css 的 :root 定义）。 */
-#page-library .wrap{max-width:1180px;margin:0 auto;padding:24px 18px 60px}#page-library .page-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px}#page-library .page-title{font-size:24px;font-weight:800}#page-library .page-sub{font-size:13px;color:var(--t2);margin-top:4px}#page-library .hero{position:relative;border-radius:16px;overflow:hidden;margin-bottom:16px;min-height:180px;
+#page-library .wrap{max-width:1400px;margin:0 auto;padding:24px 18px 60px}#page-library .page-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px}#page-library .page-title{font-size:24px;font-weight:800}#page-library .page-sub{font-size:13px;color:var(--t2);margin-top:4px}#page-library .hero{position:relative;border-radius:16px;overflow:hidden;margin-bottom:16px;min-height:180px;
   display:flex;align-items:flex-end;border:1px solid var(--line);cursor:pointer;transition:.15s;
   background:linear-gradient(135deg,#e9f1fd,#dde9fa 70%,#d2dff5);box-shadow:var(--shadow)}#page-library .hero:hover{transform:translateY(-1px);box-shadow:0 12px 30px rgba(23,43,77,.18)}#page-library .hero .hero-inner{position:relative;display:flex;align-items:flex-end;gap:16px;padding:18px 20px;width:100%}#page-library .hero .hero-cover{position:relative;width:150px;height:150px;border-radius:10px;flex-shrink:0;
   background:linear-gradient(135deg,#cbd7f0,#a9bce8);box-shadow:0 10px 26px rgba(23,43,77,.28);
@@ -92,3 +92,157 @@
 /* 2026-12-13：列表封面统一用纯 object-fit:cover，与「最近游玩」大卡取景一致。
    此前 PC 封面曾用 object-view-box:inset(20%) 放大主体，但会切掉竖版海报顶部的头（如对马岛），
    现移除该裁切，所有平台封面在列表里看到的内容与大卡相同。 */
+
+/* ============================================================
+   深色主题（html[data-theme=dark]）：覆盖 #page-library 作用域变量。
+   放在文件末尾，特异性高于开头的 #page-library 定义，深色时整站首页变暗。
+   ============================================================ */
+html[data-theme="dark"] #page-library {
+  --bg:#11161d; --card:#1b2838; --row:#16202d; --line:#2a3f5a;
+  --t0:#c7d5e0; --t1:#a8bacb; --t2:#7f92a5; --t3:#607385;
+  --accent:#66c0f4; --green:#14b8a6; --gold:#e5c07b; --red:#e57373;
+  --shadow:0 8px 28px rgba(0,0,0,.45);
+}
+html[data-theme="dark"] #page-library .hero{background:linear-gradient(135deg,#1b2838,#16202d 70%,#11161d)}
+html[data-theme="dark"] #page-library .subtabs,
+html[data-theme="dark"] #page-library .sort-bar{background:rgba(27,40,56,.55)}
+html[data-theme="dark"] #page-library .subtab{background:var(--bg-3)}
+html[data-theme="dark"] #page-library .chip.cal{background:#173529;color:#7fd6a8}
+html[data-theme="dark"] #page-library .chip.ach{background:#1d2f4a;color:var(--accent)}
+html[data-theme="dark"] #page-library .gpncat{background:#3a2c18;color:#e5c07b}
+html[data-theme="dark"] #page-library .kv .cell.act:hover{background:#22344a}
+html[data-theme="dark"] #page-library .cal-grid .d.l1{background:#1c5c52}
+html[data-theme="dark"] #page-library .cal-grid .d.l2{background:#2a8c7c}
+html[data-theme="dark"] #page-library .achdots i.on{box-shadow:0 1px 5px rgba(102,192,244,.4)}
+
+/* ============================================================
+   aw2 风格卡片网格视图：#list.grid 时按卡片网格排布（横版封面 460/215）。
+   仅在网格视图下生效；列表视图（.list 默认）保持原有横条，其他页面不受影响。
+   ============================================================ */
+/* 视图切换按钮（网格 / 列表），放在排序条最右 */
+#page-library .sort-bar .view-switch{display:inline-flex;gap:4px;margin-left:auto}
+#page-library .sort-bar .view-btn{
+  background:var(--bg);border:1px solid var(--line);color:var(--t1);
+  font-size:12px;font-weight:600;padding:6px 11px;border-radius:8px;cursor:pointer;white-space:nowrap;
+}
+#page-library .sort-bar .view-btn:hover{border-color:var(--accent)}
+#page-library .sort-bar .view-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+#page-library .list.grid {
+  display:grid;
+  /* 2026-12-20「一行4个大图路线」：下限 300px 确保宽屏(1400 内容区)稳定排 4 列、每列约 330px，
+     不再因 minmax(258) 在 1920 全屏挤成 5 列小而扁的封面。 */
+  grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:16px;
+}
+#page-library .list.grid .card {
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:10px;
+  overflow:hidden;
+  cursor:pointer;
+  transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease;
+}
+#page-library .list.grid .card:hover {
+  transform:translateY(-3px);
+  border-color:var(--accent);
+  box-shadow:0 10px 26px rgba(0,0,0,.35);
+}
+/* 网格卡片恢复全成就金框 / 通关绿框，口径与列表一致：金框优先，绿框仅未全成就时。
+   大封面卡片下加粗到 3px + 更亮的外发光，避免细框被封面吃掉 */
+#page-library .list.grid .card.full,
+#page-library .list.grid .card.full:hover {
+  border:3px solid var(--gold);
+  box-shadow:0 0 0 2px rgba(212,160,23,.30),0 0 22px 5px rgba(255,215,0,.60),0 10px 26px rgba(0,0,0,.35);
+}
+#page-library .list.grid .card.beaten,
+#page-library .list.grid .card.beaten:hover {
+  border:3px solid #4caf50;
+  box-shadow:0 0 0 2px rgba(76,175,80,.32),0 0 22px 5px rgba(76,175,80,.70),0 10px 26px rgba(0,0,0,.35);
+}
+/* 2026-12-20 用户：卡片本体作定位基准，信息栏半透明浮在封面底部，露出更多封面 */
+#page-library .list.grid .card{position:relative}
+#page-library .list.grid .gcard-cover {
+  position:relative;
+  /* 封面铺满整卡；回退 12-21 的两次加高，恢复 460/300（手机/retro 方图在更高比例下裁切更怪） */
+  aspect-ratio:460/300;
+  background:linear-gradient(135deg,#cbd7f0,#a9bce8);
+  overflow:hidden;
+}
+html[data-theme="dark"] #page-library .list.grid .gcard-cover{background:linear-gradient(135deg,#24384f,#16202d)}
+#page-library .list.grid .gcard-cover img {
+  width:100%; height:100%; object-fit:cover; display:block;
+}
+#page-library .list.grid .gcard-cover .fallback {
+  position:absolute; inset:0; display:grid; place-items:center;
+  font-size:34px; font-weight:800; color:#fff; letter-spacing:2px;
+}
+#page-library .list.grid .gcard-cover .gcard-flags {
+  position:absolute; left:8px; top:8px; display:flex; gap:5px; z-index:2;
+}
+#page-library .list.grid .gcard-cover .gcard-flags .chip{box-shadow:0 1px 4px rgba(0,0,0,.3)}
+/* 信息栏半透明渐变浮在封面底部：上透下实，封面露得更多，文字靠渐变+阴影保证可读 */
+#page-library .list.grid .gcard-body {
+  position:absolute; left:0; right:0; bottom:0; z-index:2;
+  padding:26px 14px 13px;
+  background:linear-gradient(to top, rgba(6,10,20,.94) 0%, rgba(6,10,20,.80) 45%, rgba(6,10,20,.35) 80%, rgba(6,10,20,0) 100%);
+  /* 浅色主题下同样用深底，保证任意封面都能压住文字 */
+}
+#page-library .list.grid .gcard-title {
+  font-size:15px; font-weight:600; color:#fff;
+  text-shadow:0 1px 3px rgba(0,0,0,.75);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:11px;
+}
+#page-library .list.grid .gcard-title .ggenre{font-size:11px;color:rgba(255,255,255,.72);font-weight:400;margin-left:6px}
+#page-library .list.grid .gcard-title .gpncat{font-size:10px;color:#ffe6bd;background:rgba(122,79,20,.78);border-radius:9px;padding:1px 7px;margin-left:6px;font-weight:600}
+html[data-theme="dark"] #page-library .list.grid .gcard-title .gpncat{background:rgba(122,79,20,.85);color:#ffd98a}
+#page-library .list.grid .gcard-body .barrow{display:flex;align-items:center;gap:6px}
+#page-library .list.grid .gcard-body .bar{flex:1;min-width:0;background:rgba(255,255,255,.30)}
+#page-library .list.grid .gcard-meta {
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  margin-top:9px; font-size:13px; color:rgba(255,255,255,.82);
+  text-shadow:0 1px 3px rgba(0,0,0,.75);
+}
+#page-library .list.grid .gcard-meta b{color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
+#page-library .list.grid .gcard-meta .gc-time{white-space:nowrap;color:rgba(255,255,255,.82)}
+#page-library .list.grid .gcard-meta .gc-right{white-space:nowrap;text-align:right;overflow:hidden;text-overflow:ellipsis}
+#page-library .list.grid .gcard-meta .na-tag{font-size:11px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff}
+@media(max-width:760px){
+  #page-library .list.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  #page-library .list.grid .gcard-title{font-size:12px}
+}
+
+/* ============================================================
+   2026-12-20 用户：首页大背景学 MusicBee 年度报告的打光方式。
+   照搬报告页做法：底色 + 两个超大渐变圆 + filter:blur 模糊扩散 + 半透明。
+   光从「左上（紫）」「右下（青）」渗进内容区两侧的留白，中间被卡片压住。
+   仅「深色主题 + 游戏库页」生效；两层 fixed 铺满视口，都在侧栏之下，
+   侧栏与其他页面不受影响。想撤销只需删掉这一段。
+   ============================================================ */
+/* 第一层：深空紫黑底色。
+   两层伪元素都用 z-index:-1（相对根层叠上下文）：既能盖住主站 body 自带的
+   浅蓝背景/深蓝灰 #11161d，又落在侧栏之下，不会把左侧菜单遮住。
+   ⚠️ 不要给 #page-library 加 isolation:isolate / position:relative 建层叠上下文——
+   那会让它的背景层压到并列兄弟 .sidebar 之上，导致侧栏消失。 */
+html[data-theme="dark"] #page-library::before {
+  content:"";
+  position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:#05060f;
+}
+/* 第二层：两个模糊大圆（对齐报告页 .bg::before / .bg::after 的圆心与颜色）。
+   青光圆心更靠右下留白、透明度略提，避免被卡片区吞掉。 */
+html[data-theme="dark"] #page-library::after {
+  content:"";
+  position:fixed; inset:0; z-index:-1; pointer-events:none;
+  filter:blur(70px);
+  background:
+    radial-gradient(circle 55vw at 13vw 20vh, rgba(110,70,255,.55), transparent 70%),
+    radial-gradient(circle 58vw at 91vw 88vh, rgba(0,190,255,.48), transparent 72%);
+}
+/* 辉光太暗时卡片会贴底，给统计卡/排序条一点深色玻璃感，贴近年度报告的面板质感 */
+html[data-theme="dark"] #page-library .stat,
+html[data-theme="dark"] #page-library .sort-bar,
+html[data-theme="dark"] #page-library .subtabs{
+  background:rgba(255,255,255,.045);
+  border-color:rgba(255,255,255,.10);
+}

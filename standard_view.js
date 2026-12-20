@@ -25,6 +25,10 @@ window.StdLibrary =
   var curGroup='all', curSub='all', showHidden=false;
   // 照搬主站排序工具条：排序4项（默认最近游玩）、通关3项、首次游玩年份（仅任天堂）、类型（游戏/应用）
   var curSort='lastPlayed', curClear='', curCat='', curYear='', curPnCat='';
+  // 首页视图：grid = aw2 风格横版卡片网格（默认），list = 原有横条列表。存 localStorage，刷新保持。
+  var curView='grid';
+  try { var _v=localStorage.getItem('gh_view'); if(_v==='grid'||_v==='list')curView=_v; } catch (e) {}
+  function setView(v){ curView=v; try{ localStorage.setItem('gh_view',v); }catch(e){} }
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -51,6 +55,8 @@ window.StdLibrary =
   function hasAch(s){var a=s.achievements||{};return !a.unsupported && (a.total||0)>0}
   function hasCal(s){return Object.keys(s.daily||{}).length>0 || (s.timeRecords||[]).length>0}
   function fmtMin(m){m=Math.round(m||0);if(m<60)return m+' 分钟';var h=Math.floor(m/60),r=m%60;return h+' 小时'+(r?' '+r+' 分':'')}
+  // 卡片网格用的紧凑时长（aw2 风格）：54m / 7h 30m / 1301h
+  function fmtMinShort(m){m=Math.round(m||0);if(!m)return '0m';if(m<60)return m+'m';var h=Math.floor(m/60),r=m%60;return h+'h'+(r?' '+r+'m':'')}
   function fmtDate(iso){if(!iso)return '';var d=new Date(iso);return isNaN(d.getTime())?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
   function bjDate(iso){if(!iso)return '';var d=new Date(new Date(iso).getTime()+8*3600*1000);return d.toISOString().slice(0,10)}
   function datePart(iso){return bjDate(iso)}
@@ -203,7 +209,13 @@ window.StdLibrary =
     }else if(curYear){
       curYear='';   // 切到别的页签就收起下拉并复位
     }
+    // 视图切换：网格（aw2 卡片）/ 列表（原横条），放在排序条最右
+    h+='<span class="view-switch"><button class="view-btn'+(curView==='grid'?' on':'')+'" data-v="grid" title="卡片网格">▦ 网格</button>'+
+       '<button class="view-btn'+(curView==='list'?' on':'')+'" data-v="list" title="横条列表">☰ 列表</button></span>';
     _id('sortbar').innerHTML=h;
+    [].forEach.call(_all('.view-btn'),function(b){
+      b.onclick=function(){ setView(b.getAttribute('data-v')); render(); };
+    });
     function bind(id,set){
       var el=document.getElementById(id);
       if(el)el.onchange=function(){set(el.value);render()};
@@ -339,6 +351,59 @@ window.StdLibrary =
       r.onclick=function(){openDlg(list[Number(r.getAttribute('data-i'))])};
     });
   }
+
+  // aw2 风格卡片网格：横版封面 460/215，标题 + 成就进度条 + 时长/日期。
+  // 有 headerImage（横版图，如 Steam _h.jpg）优先用，否则用 cover（竖版海报由 object-fit:cover 裁切）。
+  function renderGrid(list){
+    var box=_id('list');
+    box.className='list grid';
+    if(!list.length){box.innerHTML='<div class="empty">该筛选下没有游戏</div>';return}
+    box.innerHTML=list.map(function(g,i){
+      var s=srcOf(g),a=s.achievements||{},full=hasAch(s)&&a.total>0&&a.unlocked===a.total;
+      // 与列表视图同口径：满成就金框优先，否则有通关标记绿框
+      var beaten=!full&&!!(g&&g.clearStatus);
+      var wide=g.headerImage||g.cover;
+      var img=wide
+        ? '<img src="'+esc(wide)+'" alt="" loading="lazy">'
+        : '<div class="fallback">'+esc((g.title||'?').charAt(0).toUpperCase())+'</div>';
+      var flags='<span class="chip plat" style="background:'+platColor(s.platform||'')+'">'+esc(subLabel(s.platform||''))+'</span>';
+      if(g.clearStatus)flags+='<span class="chip" style="background:#2e7d32;color:#fff">通关</span>';
+      if(s.hidden===true)flags+='<span class="chip" style="background:#b71c1c;color:#fff">隐藏</span>';
+      var title=g.nameZh||g.title||'';
+      // 2026-12-20 用户：大卡片要信息简单，标题后不再显示游戏类型(genres)。列表视图仍保留。
+      var pnCatHtml=g.playniteCategory?'<span class="gpncat">'+esc(g.playniteCategory)+'</span>':'';
+      // 卡片底部（用户 2026-12-20）：左边统一显示游戏时长（aw2 无存档位），
+      // 右边有成就显示成就比例、无成就显示来源/记录天数。进度条本身表达成就完成度。
+      var timeLeft='<span class="gc-time" title="总游玩时长">⏱ <b>'+fmtMinShort(s.totalMinutes)+'</b></span>';
+      var prog;
+      if(hasAch(s)){
+        var pct=a.total?Math.round(a.unlocked/a.total*100):0;
+        var mark=full?'<i class="achmark star" title="成就已全收集">★</i>'
+          :((g&&g.clearStatus)?'<i class="achmark cup" title="已通关">'+TROPHY_SVG+'</i>':'');
+        // 2026-12-20 用户：卡片右下角只显示百分比，成就分数移到进度条 title 悬停提示里。
+        prog='<div class="barrow" title="成就 '+a.unlocked+'/'+a.total+'"><div class="bar'+(full?' full':'')+'"><i style="width:'+pct+'%"></i></div>'+mark+'</div>'+
+          '<div class="gcard-meta">'+timeLeft+'<span class="gc-right"><b>'+pct+'%</b></span></div>';
+      }else{
+        var ex=s.extra||{},days=s.calendarDays||s.totalPlayedDays,right='';
+        if(s.category==='app'&&days)right='<b>'+days+'</b> 天';
+        else if(grpOfPC(g)&&s.launchCount)right=(ex.sourceGroup&&ex.sourceGroup!=='未标注')?esc(ex.sourceGroup):'启动 <b>'+s.launchCount+'</b> 次';
+        else if(days)right='<b>'+days+'</b> 天';
+        else if(s.launchCount)right='启动 <b>'+s.launchCount+'</b> 次';
+        else right='—';
+        prog='<div class="barrow"><div class="bar" style="background:transparent"></div>'+
+          (g.clearStatus?'<i class="achmark cup" title="已通关">'+TROPHY_SVG+'</i>':'')+'</div>'+
+          '<div class="gcard-meta">'+timeLeft+'<span class="gc-right">'+right+'</span></div>';
+      }
+      return '<div class="card'+(full?' full':'')+(beaten?' beaten':'')+'" data-i="'+i+'">'+
+        '<div class="gcard-cover">'+img+'<div class="gcard-flags">'+flags+'</div></div>'+
+        '<div class="gcard-body"><div class="gcard-title">'+esc(title)+pnCatHtml+'</div>'+
+        prog+'</div></div>';
+    }).join('');
+    [].forEach.call(_all('.card'),function(r){
+      r.onclick=function(){openDlg(list[Number(r.getAttribute('data-i'))])};
+    });
+  }
+  function grpOfPC(g){return groupOf(g)==='pc'}
 
   // 月历柱状图（照搬主站 monthBarsHtml）：一天一根柱子，高度=当天时长，可翻月。
   // 数据来自标准字段 sources[].daily（YYYY-MM-DD → 分钟），不认平台。
@@ -529,6 +594,7 @@ window.StdLibrary =
   _id('mask').onclick=function(e){if(e.target.id==='mask')closeDlg()};
   document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDlg()});
 
-  function render(){renderHero();renderTabs();renderSubtabs();renderSortBar();var l=visible();renderStats(l);renderList(l)}
+  function render(){renderHero();renderTabs();renderSubtabs();renderSortBar();var l=visible();renderStats(l);
+    if(curView==='grid')renderGrid(l);else{_id('list').className='list';renderList(l)} }
   return { render: render, mount: function(){ applyManual(); render(); } };
 })();
