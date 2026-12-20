@@ -284,7 +284,8 @@ window.StdLibrary =
       top='有记录 <b>'+days+'</b> 天';
       tag=ex.avgMinutes!=null?('日均 '+ex.avgMinutes+' 分'):'应用';
     }else if(grp==='pc'&&s.launchCount){
-      top='启动 <b>'+s.launchCount+'</b> 次';tag=ex.sourceGroup||'PC';
+      // 来源为空（Playnite 未填）时不再显示「未标注」占位词，右侧标签位留空
+      top='启动 <b>'+s.launchCount+'</b> 次';tag=(ex.sourceGroup&&ex.sourceGroup!=='未标注')?ex.sourceGroup:'';
     }else if(grp==='emu'||ex.sourceGroup){
       top='来源 <b>'+esc(ex.sourceGroup||'模拟器')+'</b>';tag='模拟器计数';
     }else if(days){
@@ -295,7 +296,8 @@ window.StdLibrary =
       top='—';tag=(s.achievements||{}).unsupported?'平台无成就系统':'本平台无成就字段';
     }
     var mark=(g&&g.clearStatus)?'<i class="achmark cup" title="已通关">'+TROPHY_SVG+'</i>':'';
-    return '<div class="achbox"><div class="na-top"><span>'+top+'</span><span class="na-tag">'+esc(tag)+'</span></div>'+
+    var tagHtml=tag?'<span class="na-tag">'+esc(tag)+'</span>':'';
+    return '<div class="achbox"><div class="na-top"><span>'+top+'</span>'+tagHtml+'</div>'+
       '<div class="barrow"><div class="bar" style="background:transparent"></div>'+mark+'</div></div>';
   }
   function achBox(s,g){

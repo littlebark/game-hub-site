@@ -673,7 +673,8 @@
       var topSpan, tagTxt, tipTxt;
       if (p0.platform === 'pc') {
         topSpan = '启动 <b>' + (pex0.playCount || 0) + '</b> 次';
-        tagTxt = pex0.sourceGroup || 'PC';
+        // 来源为空 /「未标注」时不显示右侧标签（与标准页口径一致）
+        tagTxt = (pex0.sourceGroup && pex0.sourceGroup !== '未标注') ? pex0.sourceGroup : '';
         tipTxt = 'Playnite 记录的分组';
       } else if (isEmuPlatform(p0.platform)) {
         topSpan = '来源 <b>' + esc(pex0.sourceZh || '模拟器') + '</b>';
@@ -686,7 +687,7 @@
       }
       achBlock = '<div class="ach-block no-ach">' +
         '<div class="ach-top"><span>' + topSpan + '</span>' +
-        '<span class="na-tag">' + esc(tagTxt) + '</span></div>' +
+        (tagTxt ? '<span class="na-tag">' + esc(tagTxt) + '</span>' : '') + '</div>' +
         '<div class="ach-bar-row"><div class="ach-bar na" title="' + tipTxt + '"></div>' +
           (!fullAch && isBeatenAward(game) ? '<i class="ach-beaten" title="已通关">✓</i>' : '') + '</div>' +
         '<div class="ach-icons"></div></div>';
