@@ -1592,6 +1592,9 @@ select.year-select {
 .db-cup { display: flex; gap: 14px; align-items: flex-start; border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 10px; margin: 2px 0 14px; background: var(--bg-1, #f6f8fc); }
 .db-cup-stage { flex: none; width: 180px; }
 .db-cup-stage canvas { display: block; width: 180px; height: 180px; border-radius: 8px; background: #dfe5f2; cursor: grab; touch-action: none; box-shadow: 0 1px 5px rgba(25,45,90,.12); }
+/* 手补横幅：同样的裁剪区，画幅 460:215（导出 920×430） */
+.db-cup.bn .db-cup-stage { width: 240px; }
+.db-cup.bn .db-cup-stage canvas { width: 240px; height: auto; aspect-ratio: 460 / 215; }
 .db-cup-stage canvas:active { cursor: grabbing; }
 .db-cup-side { flex: 1; min-width: 0; }
 .db-cup-file { display: block; width: 100%; font-size: 12px; color: var(--text-1); margin-bottom: 8px; }
@@ -1601,9 +1604,24 @@ select.year-select {
 .db-cup-side .db-cup-use { margin: 0 0 8px; background: #eef2fb; border-color: #c9d6f0; }
 /* 搜索封面（编辑弹窗内）：一次请求两组 —— 横幅（header_image / SGDB 460×215）+ 竖版封面（library_600x900 / SGDB 600×900） */
 .db-hb { border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 10px; margin: 2px 0 14px; background: var(--bg-1, #f6f8fc); }
-.db-hb-preview { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; font-size: 12px; color: var(--text-1); }
-.db-hb-preview img { width: 184px; height: auto; aspect-ratio: 460 / 215; object-fit: cover; border-radius: 6px; background: #dfe5f2; flex: none; box-shadow: 0 1px 5px rgba(25,45,90,.15); }
-.db-hb-empty { line-height: 1.6; }
+/* 编辑弹窗里的当前图预览：两格并排（左横幅 headerImage / 右竖版封面 cover），选中或手补哪张就刷哪格 */
+.db-hb-preview { display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin: 6px 0 8px; font-size: 12px; color: var(--text-1); }
+.db-hb-cur { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px; border: 2px solid transparent; border-radius: 8px; transition: border-color .25s; }
+.db-hb-cur img { display: block; border-radius: 6px; object-fit: cover; background: #dfe5f2; flex: none; box-shadow: 0 1px 5px rgba(25,45,90,.15); }
+.db-hb-cur.bn img { width: 184px; aspect-ratio: 460 / 215; }
+.db-hb-cur.pt img { width: 64px; aspect-ratio: 2 / 3; }
+.db-hb-cur-t { display: flex; flex-direction: column; gap: 2px; line-height: 1.4; min-width: 0; }
+.db-hb-cur-t b { font-size: 12px; font-weight: 600; color: var(--text-0, #1d2433); }
+.db-hb-cur-t span { font-size: 11px; color: var(--text-1); }
+.db-hb-cur .db-hb-ph { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border, #cfd8e8); border-radius: 6px; background: #f3f6fc; color: var(--text-1); font-size: 11px; flex: none; }
+.db-hb-cur.bn .db-hb-ph { width: 184px; height: 86px; }
+.db-hb-cur.pt .db-hb-ph { width: 64px; height: 96px; }
+.db-hb-cur.empty .db-hb-cur-t { max-width: 160px; }
+.db-hb-cur.flash { border-color: var(--accent); animation: hbFlash .5s ease 2; }
+/* 「取消」手选封面/横幅按钮（编辑弹窗当前图预览格内） */
+.db-hb-cancel { margin-top: 3px; align-self: flex-start; padding: 2px 9px; font-size: 11px; line-height: 1.5; color: var(--text-1); background: var(--bg-1, #f6f8fc); border: 1px solid var(--border, #cfd8e8); border-radius: 5px; cursor: pointer; }
+.db-hb-cancel:hover { color: #c0392b; border-color: #e3b4ae; background: #fdf3f2; }
+@keyframes hbFlash { 0%, 100% { box-shadow: none; } 50% { box-shadow: 0 0 0 3px rgba(76, 125, 240, .28); } }
 .db-hb-results { margin-top: 2px; }
 .db-hb-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 10px 0 5px; font-size: 12px; font-weight: 600; color: var(--text-0, #1d2433); }
 .db-hb-sec span { font-size: 11px; font-weight: 400; color: var(--text-1); }
@@ -1624,8 +1642,9 @@ select.year-select {
 .db-hb-card.pt .db-hb-tag { font-size: 9px; padding: 0 3px; }
 @media (max-width: 760px) {
   .db-cup { flex-direction: column; }
-  .db-cup-stage { width: 100%; }
+  .db-cup-stage, .db-cup.bn .db-cup-stage { width: 100%; }
   .db-cup-stage canvas { width: 100%; max-width: 240px; height: auto; aspect-ratio: 1; }
+  .db-cup.bn .db-cup-stage canvas { aspect-ratio: 460 / 215; max-width: 320px; }
 }
 
 /* ===========================================================================

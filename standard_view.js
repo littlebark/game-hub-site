@@ -363,9 +363,15 @@ window.StdLibrary =
       // 与列表视图同口径：满成就金框优先，否则有通关标记绿框
       var beaten=!full&&!!(g&&g.clearStatus);
       var wide=g.headerImage||g.cover;
-      var img=wide
+      // 2026-12-21 用户：完全照 AW2 做法 —— 封面框 460/215 + object-fit:cover，不做额外取景/裁切逻辑。
+      // 无横幅（退回竖版 cover）的卡片加 no-banner：信息栏底色改半透明（有横幅的保持原样）。
+      var hasBanner=!!g.headerImage;
+      // 无横幅（只有竖版 cover）卡片：整张封面铺满整卡（gcard-full），信息栏半透明浮在封面下半部分之上，
+      // 露出的就是同一张图的连续下半部分，不再叠第二张模糊底图（避免"重影"）。
+      var coverOnly=!hasBanner&&!!g.cover;
+      var img=coverOnly?'':(wide
         ? '<img src="'+esc(wide)+'" alt="" loading="lazy">'
-        : '<div class="fallback">'+esc((g.title||'?').charAt(0).toUpperCase())+'</div>';
+        : '<div class="fallback">'+esc((g.title||'?').charAt(0).toUpperCase())+'</div>');
       var flags='<span class="chip plat" style="background:'+platColor(s.platform||'')+'">'+esc(subLabel(s.platform||''))+'</span>';
       if(g.clearStatus)flags+='<span class="chip" style="background:#2e7d32;color:#fff">通关</span>';
       if(s.hidden===true)flags+='<span class="chip" style="background:#b71c1c;color:#fff">隐藏</span>';
@@ -394,7 +400,8 @@ window.StdLibrary =
           (g.clearStatus?'<i class="achmark cup" title="已通关">'+TROPHY_SVG+'</i>':'')+'</div>'+
           '<div class="gcard-meta">'+timeLeft+'<span class="gc-right">'+right+'</span></div>';
       }
-      return '<div class="card'+(full?' full':'')+(beaten?' beaten':'')+'" data-i="'+i+'">'+
+      return '<div class="card'+(hasBanner?'':' no-banner')+(full?' full':'')+(beaten?' beaten':'')+'" data-i="'+i+'">'+
+        (coverOnly?'<img class="gcard-full" src="'+esc(g.cover)+'" alt="" aria-hidden="true" loading="lazy">':'')+
         '<div class="gcard-cover">'+img+'<div class="gcard-flags">'+flags+'</div></div>'+
         '<div class="gcard-body"><div class="gcard-title">'+esc(title)+pnCatHtml+'</div>'+
         prog+'</div></div>';

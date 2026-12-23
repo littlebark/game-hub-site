@@ -160,12 +160,12 @@ html[data-theme="dark"] #page-library .achdots i.on{box-shadow:0 1px 5px rgba(10
   border:3px solid #4caf50;
   box-shadow:0 0 0 2px rgba(76,175,80,.32),0 0 22px 5px rgba(76,175,80,.70),0 10px 26px rgba(0,0,0,.35);
 }
-/* 2026-12-20 用户：卡片本体作定位基准，信息栏半透明浮在封面底部，露出更多封面 */
+/* 2026-12-21 用户：完全照 AW2 做法 —— 封面框 460/215（Steam 横幅原生 460×215，高清版 920×430 同比例），
+   object-fit:cover 铺满，不做任何额外取景/裁切逻辑；信息栏放封面下方（同 AW2 卡片）。 */
 #page-library .list.grid .card{position:relative}
 #page-library .list.grid .gcard-cover {
   position:relative;
-  /* 封面铺满整卡；回退 12-21 的两次加高，恢复 460/300（手机/retro 方图在更高比例下裁切更怪） */
-  aspect-ratio:460/300;
+  aspect-ratio:460/215;
   background:linear-gradient(135deg,#cbd7f0,#a9bce8);
   overflow:hidden;
 }
@@ -181,32 +181,44 @@ html[data-theme="dark"] #page-library .list.grid .gcard-cover{background:linear-
   position:absolute; left:8px; top:8px; display:flex; gap:5px; z-index:2;
 }
 #page-library .list.grid .gcard-cover .gcard-flags .chip{box-shadow:0 1px 4px rgba(0,0,0,.3)}
-/* 信息栏半透明渐变浮在封面底部：上透下实，封面露得更多，文字靠渐变+阴影保证可读 */
-#page-library .list.grid .gcard-body {
-  position:absolute; left:0; right:0; bottom:0; z-index:2;
-  padding:26px 14px 13px;
-  background:linear-gradient(to top, rgba(6,10,20,.94) 0%, rgba(6,10,20,.80) 45%, rgba(6,10,20,.35) 80%, rgba(6,10,20,0) 100%);
-  /* 浅色主题下同样用深底，保证任意封面都能压住文字 */
+/* 信息栏在封面下方（AW2 卡片同款：图 460/215 → 标题 → 进度条 → 时长/百分比） */
+#page-library .list.grid .gcard-body { padding:10px 12px 12px; }
+/* 2026-12-21 用户：无横幅卡片（只有竖版 cover）整张封面铺满整卡，信息栏半透明浮在封面下半部分上，
+   露出的就是同一张封面的连续下半部分；叠第二张模糊底图会有重影，已去掉。
+   2026-12-20 用户：有横幅的卡片信息栏仍在封面下方保持原样。 */
+#page-library .list.grid .card.no-banner { background:transparent; }
+#page-library .list.grid .card.no-banner .gcard-full {
+  position:absolute; inset:0; width:100%; height:100%; display:block;
+  object-fit:cover; object-position:center; z-index:0; pointer-events:none;
+}
+#page-library .list.grid .card.no-banner > .gcard-cover {
+  position:relative; z-index:1;
+  background:transparent;
+}
+#page-library .list.grid .card.no-banner .gcard-body {
+  position:relative; z-index:1;
+  background:linear-gradient(to bottom, rgba(255,255,255,.36), rgba(255,255,255,.66));
+}
+html[data-theme="dark"] #page-library .list.grid .card.no-banner .gcard-body {
+  background:linear-gradient(to bottom, rgba(15,22,32,.34), rgba(15,22,32,.62));
 }
 #page-library .list.grid .gcard-title {
-  font-size:15px; font-weight:600; color:#fff;
-  text-shadow:0 1px 3px rgba(0,0,0,.75);
-  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:11px;
+  font-size:15px; font-weight:600; color:var(--t0);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:9px;
 }
-#page-library .list.grid .gcard-title .ggenre{font-size:11px;color:rgba(255,255,255,.72);font-weight:400;margin-left:6px}
-#page-library .list.grid .gcard-title .gpncat{font-size:10px;color:#ffe6bd;background:rgba(122,79,20,.78);border-radius:9px;padding:1px 7px;margin-left:6px;font-weight:600}
-html[data-theme="dark"] #page-library .list.grid .gcard-title .gpncat{background:rgba(122,79,20,.85);color:#ffd98a}
+#page-library .list.grid .gcard-title .ggenre{font-size:11px;color:var(--t2);font-weight:400;margin-left:6px}
+#page-library .list.grid .gcard-title .gpncat{font-size:10px;color:#8a5a1a;background:#fdf0e3;border-radius:9px;padding:1px 7px;margin-left:6px;font-weight:600}
+html[data-theme="dark"] #page-library .list.grid .gcard-title .gpncat{background:#3a2c18;color:#e5c07b}
 #page-library .list.grid .gcard-body .barrow{display:flex;align-items:center;gap:6px}
-#page-library .list.grid .gcard-body .bar{flex:1;min-width:0;background:rgba(255,255,255,.30)}
+#page-library .list.grid .gcard-body .bar{flex:1;min-width:0;background:var(--line)}
 #page-library .list.grid .gcard-meta {
   display:flex; justify-content:space-between; align-items:center; gap:8px;
-  margin-top:9px; font-size:13px; color:rgba(255,255,255,.82);
-  text-shadow:0 1px 3px rgba(0,0,0,.75);
+  margin-top:7px; font-size:12.5px; color:var(--t2);
 }
-#page-library .list.grid .gcard-meta b{color:#fff;font-weight:600;font-variant-numeric:tabular-nums}
-#page-library .list.grid .gcard-meta .gc-time{white-space:nowrap;color:rgba(255,255,255,.82)}
+#page-library .list.grid .gcard-meta b{color:var(--t0);font-weight:600;font-variant-numeric:tabular-nums}
+#page-library .list.grid .gcard-meta .gc-time{white-space:nowrap;color:var(--t2)}
 #page-library .list.grid .gcard-meta .gc-right{white-space:nowrap;text-align:right;overflow:hidden;text-overflow:ellipsis}
-#page-library .list.grid .gcard-meta .na-tag{font-size:11px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff}
+#page-library .list.grid .gcard-meta .na-tag{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--row);border:1px solid var(--line);color:var(--t1)}
 @media(max-width:760px){
   #page-library .list.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
   #page-library .list.grid .gcard-title{font-size:12px}

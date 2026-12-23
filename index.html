@@ -393,6 +393,18 @@
           <div class="ra-steps">
             <div class="ra-step muted">作用：把所有「玩过的」游戏的成就图标和缺的封面提前下载到本机。下载完整后，发布到网上的版本才能不依赖你电脑开机也能显示全部图片。</div>
           </div>
+
+          <!-- 2026-12-21 用户：SteamGridDB Key 配置入口放到「图片补齐」（Steam 查不到封面时的兜底图源） -->
+          <div class="sub-block" id="imp-assets-sgdb">
+            <div class="sb-title">SteamGridDB API Key（封面图源兜底）</div>
+            <div class="ra-step">Steam 查不到横幅/封面时（锁国区、下架、查无此图）改用 SteamGridDB 找图（横幅 460×215 / 竖版 600×900）。和 AW2 用的是同一项 Key（AW2 数据目录 <code>aw2.json</code> 的 <code>steamGridDbApiKey</code> 字段），已填过的无需重复填。</div>
+            <div class="ra-actions ulib-key-row">
+              <input id="assets-sgdb-key" class="db-input ulib-key" type="text" placeholder="SteamGridDB API Key（免费）" autocomplete="off">
+              <button class="src-btn" id="assets-sgdb-save" type="button">保存 Key</button>
+              <span id="assets-sgdb-state" class="hint"></span>
+            </div>
+            <div class="hint">Key 申请地址：<a href="https://www.steamgriddb.com/profile/preferences/api" target="_blank" rel="noreferrer">steamgriddb.com/profile/preferences/api</a>（登录后在页面里复制 Key 粘贴保存；只存在本机 <code>config/steamgriddb.json</code>，不进代码）。</div>
+          </div>
         </div>
       </section>
 
@@ -955,6 +967,7 @@
             if (rs) rs.innerHTML = '<div class="ok">补全完成：' + (p.done || 0) + ' 款　真名+' + (p.namesNew || 0) +
               '　封面 新' + (p.coversNew || 0) + ' 张、跳过' + (p.coversSkip || 0) +
               (p.catalogFailed ? '　' + p.catalogFailed + ' 款查不到资料（已自动隐藏）' : '') +
+              (p.standardError ? '<br><span class="err">真名和封面已保存，但标准库刷新失败：' + p.standardError + '，请重试补全</span>' : '') +
               '<br><br><button class="src-btn active" id="ep-view">去看我的 Epic 游戏</button></div>';
             var v = document.getElementById('ep-view');
             if (v) v.onclick = function () {
@@ -2086,6 +2099,11 @@
       if (el && sgdb) el.textContent = sgdb.configured ? '已保存 Key ✓' : '未配置（可选）';
       var key = document.getElementById('ulib-sgdb-key');
       if (key && sgdb && sgdb.configured) key.placeholder = 'Key 已保存（粘贴新值可替换）';
+      // 导入页「图片补齐」里同一项 Key 的入口也同步状态（两处共用 /api/library/sgdb）
+      var ael = document.getElementById('assets-sgdb-state');
+      if (ael && sgdb) ael.textContent = sgdb.configured ? '已保存 Key ✓（SteamGridDB 兜底已启用）' : '未配置（Steam 查不到图时不会走 SteamGridDB）';
+      var akey = document.getElementById('assets-sgdb-key');
+      if (akey && sgdb && sgdb.configured) akey.placeholder = 'Key 已保存（粘贴新值可替换）';
     }
 
     function loadStatus() {
@@ -2201,6 +2219,32 @@
         progEl.textContent = '上次补全：成功 ' + s.okCount + ' · 跳过 ' + s.skipCount + ' · 失败 ' + s.failCount;
       }
     }).catch(function () {});
+  })();
+  </script>
+  <!-- SteamGridDB Key 入口（图片补齐面板，与统一库同一后端 /api/library/sgdb；AW2 key 已同步） -->
+  <script>
+  (function () {
+    var key = document.getElementById('assets-sgdb-key');
+    var btn = document.getElementById('assets-sgdb-save');
+    var st = document.getElementById('assets-sgdb-state');
+    if (!key || !btn || !st) return;
+    btn.addEventListener('click', function () {
+      var v = String(key.value || '').trim();
+      if (!v) { st.textContent = '先把 Key 粘贴到输入框。'; return; }
+      btn.disabled = true;
+      fetch('/api/library/sgdb', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: v }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || '保存失败');
+        key.value = '';
+        st.textContent = '已保存 Key ✓（SteamGridDB 兜底已启用）';
+        key.placeholder = 'Key 已保存（粘贴新值可替换）';
+        var u = document.getElementById('ulib-sgdb-state'); if (u) u.textContent = '已保存 Key ✓';
+        var uk = document.getElementById('ulib-sgdb-key'); if (uk) uk.placeholder = 'Key 已保存（粘贴新值可替换）';
+      }).catch(function (e) { st.textContent = '✗ ' + e.message; })
+        .then(function () { btn.disabled = false; });
+    });
   })();
   </script>
 </body>
