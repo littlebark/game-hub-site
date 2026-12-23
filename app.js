@@ -36,8 +36,8 @@
   var SOURCE_ORDER = ['nintendo', 'xbox', 'steam', 'retro', 'epic', 'phone', 'pc', 'emu'];
 
   /* ==================== 自定义标记（全平台，2026-11-04） ====================
-   * 用户手改的标记独立存 data/custom/overrides.json，
-   * 前端从 data_custom.js 读 window.GAME_DATA_CUSTOM.games，主键 = <platform>:<externalId>。
+   * 用户手改的标记唯一真源 = SQLite user_game_mark；前端从 data_custom.js（DB 派生快照）
+   * 读 window.GAME_DATA_CUSTOM.games，主键 = <platform>:<externalId>（2026-12-24 切 SQLite）。
    * 初始化时把标记注入到每个游戏 platforms[].extra —— 列表 / 详情 / 统计共用同一份内存对象，
    * 不用改任何 importer，重新拉数据后刷新页面会自动重新注入，手改不会被冲掉。
    * 以后要加新状态，只改 CUSTOM_STATUS 这张表：后端只做格式校验，不认具体值。
@@ -255,19 +255,44 @@
     });
   }
 
-  /** 拉完新平台后重建合并视图（导入页拉取成功后调用） */
+  /** 拉完新平台后重建合并视图（仅旧页面兜底用；2026-12-24 起页面数据统一读标准数据） */
   function refreshData() { DATA = combinedData(); }
 
   /**
-   * 导入页专用：某个平台的数据文件被重新生成后，通知这里重算并重绘。
-   * 手机每次导入都会重写 data_phone.js（整份替换），导入页动态插一个新的 <script>，
-   * 加载完调这个函数，页面不用整页刷新就能看到最新数据。
+   * 重新从后端 SQLite 标准库拉取（/api/standard），原位刷新 window.GAME_DATA_STANDARD。
+   * standard_view.js 与生涯统计都直接读这个数组引用，所以清空再填入（引用不变）即可。
+   * 线上静态版（GH_STATIC）无后端，直接 resolve。
+   */
+  function reloadStandardData() {
+    if (window.GH_STATIC) return Promise.resolve(window.GAME_DATA_STANDARD || []);
+    return fetch('/api/standard', { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok) throw new Error((j && j.error) || '标准库读取失败');
+        var arr = window.GAME_DATA_STANDARD || (window.GAME_DATA_STANDARD = []);
+        arr.length = 0;
+        Array.prototype.push.apply(arr, j.games || []);
+        return arr;
+      })
+      .catch(function (e) {
+        console.warn('[标准数据] 刷新失败，保留当前视图：', e);
+        return window.GAME_DATA_STANDARD || [];
+      });
+  }
+
+  /**
+   * 导入页专用：拉取 / 重建 / 补全完成后通知这里刷新界面。
+   * 2026-12-24 切 SQLite 后各平台数据统一来自 /api/standard（不再加载 data_<平台>.js）：
+   * 重拉标准数据 → 重绘游戏库（StdLibrary）与生涯页。
    */
   window.GH_AFTER_SOURCE_RELOAD = function (src) {
     if (src) delete _srcFilterCache[src];
-    refreshData();
-    renderLibrary();
-    renderCareer();
+    return reloadStandardData().then(function () {
+      refreshData();
+      if (currentPage === 'library') { renderLibrary(); }
+      if (currentPage === 'career') { renderCareer(); }
+      return true;
+    });
   };
 
   var DATA = combinedData();
@@ -2539,8 +2564,8 @@
   function renderCareer() {
     var el = document.getElementById('career-content');
 
-    // 无数据：显示引导（与游戏库一致）
-    if (!DATA.games || DATA.games.length === 0) {
+    // 无数据：显示引导（与游戏库一致）。2026-12-24 起生涯数据读标准库，不再看旧 DATA。
+    if (!(window.GAME_DATA_STANDARD || []).length) {
       el.innerHTML = '<div class="placeholder"><div class="big">[ ~ ]</div><h2>还没有生涯数据</h2>' +
         '<p>先去「导入」页连接 Steam，拉取成功后这里会展示你的游戏生涯统计。</p></div>';
       return;
@@ -2894,7 +2919,8 @@
   /** 搜索命中：展示名 + 中英文名 + 别名 + 各平台原名，中英文都认；人名里的重音符号不影响匹配 */
   function dbMatch(g, q) {
     if (!q) return true;
-    var parts = [g.displayName, g.names && g.names.en, g.names && g.names.zh]
+    var parts = [g.displayName, g.names && g.names.en, g.names && g.names.zh,
+      g.names && g.names.zhHans, g.names && g.names.zhHant, g.names && g.names.ja]
       .concat(g.aliases || [])
       .concat((g.platforms || []).map(function (p) { return p.name; }));
     return dbNorm(parts.filter(Boolean).join(' ')).indexOf(dbNorm(q)) >= 0;
@@ -2929,7 +2955,7 @@
   /** Epic 无名 offer 的库内条目：displayName 是一串十六进制 hash，对用户没有意义 */
   var DB_HEX_RE = /^[0-9a-f]{16,}$/i;
   // Demo / 试玩版 / 测试版名字（用户 2026-12-21：数据库列表默认不显示这些）
-  var DB_DEMO_RE = /\b(demo|beta|trial)\b|(体験|体验|試玩|试玩)版/i;
+  var DB_DEMO_RE = /\b(demo|beta|trial)\b|(体験|体验|試玩|试玩|预览|預覽|測試|测试)版|抢先体验|搶先體驗/i;
   /** 数据库列表默认不显示的条目：epic = 无名十六进制；unknown = 识别不出的 '???'；demo = Demo/体验版/测试版 */
   function dbHiddenKind(g) {
     var name = String(g.displayName || '');
@@ -3045,6 +3071,8 @@
 
   /* ===== 编辑资料弹窗 ===== */
   var dbEditId = null;
+  // 四语种名称基准（打开弹窗时从 work_name 读取）：保存时只提交有改动的语种。
+  var dbEditNames = { 'zh-Hans': '', 'zh-Hant': '', en: '', ja: '' };
 
   function dbGetGame(id) {
     return (DB || []).filter(function (g) { return g.id === id; })[0] || null;
@@ -3096,7 +3124,7 @@
     // 点一张即下载并写入对应字段（手选锁），立即生效。
     var bannerBox =
       '<div class="db-hb">' +
-        '<div class="db-add-hint" style="margin:0 0 6px">搜索封面：一次搜出两组——<b>横幅</b>写进 headerImage（网格视图 / 首页大卡片优先显示，不会被横框裁掉头）；<b>竖版封面</b>写进 cover（列表视图 / 弹窗头部的封面；列表按方形裁切）。来源：Steam 官方图 + SteamGridDB，点一张即下载生效。</div>' +
+        '<div class="db-add-hint" style="margin:0 0 6px">搜索封面：一次搜出两组——<b>横幅</b>写进 headerImage（网格视图 / 首页大卡片优先显示，不会被横框裁掉头）；<b>竖版封面</b>写进 cover（列表视图 / 弹窗头部的封面；列表按方形裁切）。来源：Steam 官方图 + SteamGridDB，点一张即下载生效。搜到的候选会保留下来（以后打开还能直接点选），不用每次重搜。</div>' +
         '<div class="db-add-row" style="margin:8px 0 4px"><input id="db-hb-q" class="db-input" style="flex:1" value="' + esc(g.displayName || '') + '" placeholder="游戏名"></div>' +
         '<div class="db-add-row" style="margin:0 0 6px;flex-wrap:wrap">' +
           '<select id="db-hb-source" class="db-input" style="flex:1 1 120px;width:auto" title="图片来源：默认 SteamGridDB（Steam 补不到的才来这里）；自动=Steam 与 SteamGridDB 都查">' +
@@ -3124,11 +3152,20 @@
         '<div id="db-edit-search-hint" class="db-add-hint" style="margin:4px 0"></div>' +
         '<div id="db-edit-results" class="db-results"></div>' +
       '</div>';
+    // 四语种名称：优先用统一库上已有的分语种字段；随后再异步从 SQLite work_name 拉权威值覆盖。
+    var nz = g.names || {};
+    var initZhHans = nz.zhHans || '';
+    var initZhHant = nz.zhHant || '';
+    var initEn = nz.en || '';
+    var initJa = nz.ja || '';
+    dbEditNames = { 'zh-Hans': initZhHans, 'zh-Hant': initZhHant, en: initEn, ja: initJa };
     document.getElementById('db-edit-body').innerHTML =
       head + bannerBox + lookup +
       row('displayName', '显示名', g.displayName, '列表和页签里显示的名字') +
-      row('zh', '中文名', g.names && g.names.zh, '官方或常用中文译名') +
-      row('en', '英文名', g.names && g.names.en, '') +
+      row('zhHans', '简体中文名', initZhHans, '官方或常用简体译名（无则留空）') +
+      row('zhHant', '繁体中文名', initZhHant, '繁体译名，如港台译名（无则留空）') +
+      row('en', '英文名', initEn, '') +
+      row('ja', '日文名', initJa, '日文原名（无则留空）') +
       row('aliases', '别名', listJoin(g.aliases), '用顿号或逗号分隔，可以填多个') +
       row('releaseDate', '发售日期', g.releaseDate, '如 2021 或 2021-12-17') +
       row('developers', '开发商', listJoin(g.developers), '') +
@@ -3138,6 +3175,25 @@
       bannerManualBox + coverBox;
     document.getElementById('db-edit-hint').textContent = '';
     document.getElementById('db-edit-mask').style.display = 'flex';
+    // 从 work_name 读当前四语种值：只覆盖用户还没动过的输入框，不打断正在输入的内容。
+    var openId = g.id;
+    fetch('/api/work/names?id=' + encodeURIComponent(openId))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (dbEditId !== openId || !j || !j.ok || !j.names) return;
+        var langs = [['zh-Hans', 'zhHans'], ['zh-Hant', 'zhHant'], ['en', 'en'], ['ja', 'ja']];
+        var next = {};
+        langs.forEach(function (pair) {
+          var lang = pair[0], key = pair[1];
+          var el = document.getElementById('db-e-' + key);
+          var oldBase = dbEditNames && dbEditNames[lang] != null ? String(dbEditNames[lang]).trim() : '';
+          var v = j.names[lang] || '';
+          if (el && el.value.trim() === oldBase) el.value = v;
+          next[lang] = v;
+        });
+        dbEditNames = next;
+      })
+      .catch(function () { /* 读不到就保留统一库里的旧值 */ });
     var searchBtn = document.getElementById('db-edit-search');
     if (searchBtn) searchBtn.addEventListener('click', dbEditLookup);
     var hbBtn = document.getElementById('db-hb-search');
@@ -3149,6 +3205,7 @@
     });
     dbCropInit('banner', g);
     dbCropInit('cover', g);
+    dbHbLoadCandidates(g);
   }
 
   /* ===== 手动补封面 / 手补横幅：canvas 裁剪（拖动 + 缩放），预览即导出结果 ===== */
@@ -3363,6 +3420,56 @@
     setTimeout(function () { if (cell && cell.classList) cell.classList.remove('flash'); }, 1800);
   }
 
+  /** 渲染候选图两组（搜索新结果 / 保留下来的旧候选共用）；introHtml 为顶部说明 */
+  function dbHbRenderList(banners, portraits, introHtml) {
+    var resEl = document.getElementById('db-hb-results');
+    if (!resEl) return;
+    var all = banners.concat(portraits);
+    var card = function (it, i, pt) {
+      return '<div class="db-hb-card' + (pt ? ' pt' : '') + (it.active ? ' is-current' : '') +
+        '" data-i="' + i + '" data-kind="' + (pt ? 'portrait' : 'banner') + '" title="' + esc(it.name || '') + '">' +
+        '<img src="' + esc(it.thumb || it.url) + '" alt="">' +
+        '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : 'Steam') +
+        (it.width && it.height ? ' · ' + it.width + '×' + it.height : '') + '</span>' +
+        (it.name ? '<span class="db-hb-name">' + esc(it.name) + '</span>' : '') +
+        '</div>';
+    };
+    var html = '';
+    if (introHtml) html += '<div class="db-add-hint" style="margin:0 0 4px">' + introHtml + '</div>';
+    if (banners.length) {
+      html += '<div class="db-hb-sec">横幅 · 网格视图<span>' + banners.length + ' 张 · 写 headerImage</span></div>' +
+        '<div class="db-hb-grid">' + banners.map(function (it, i) { return card(it, i, false); }).join('') + '</div>';
+    }
+    if (portraits.length) {
+      html += '<div class="db-hb-sec">竖版封面 · 列表视图<span>' + portraits.length + ' 张 · 写 cover</span></div>' +
+        '<div class="db-hb-grid pt">' + portraits.map(function (it, i) { return card(it, banners.length + i, true); }).join('') + '</div>';
+    }
+    resEl.innerHTML = html;
+    [].forEach.call(resEl.querySelectorAll('.db-hb-card'), function (el) {
+      el.addEventListener('click', function () { dbHbApply(all[Number(el.getAttribute('data-i'))], el); });
+    });
+  }
+
+  /** 打开编辑弹窗时：拉取上次搜索保留下来的候选（有就展示，可直接点选；不自动发起新搜索） */
+  function dbHbLoadCandidates(g) {
+    if (!g || !g.id) return;
+    var openId = g.id;
+    fetch('/api/library/banner/candidates?id=' + encodeURIComponent(openId))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (dbEditId !== openId || !j || !j.ok) return;
+        var banners = j.banners || [];
+        var portraits = j.portraits || [];
+        if (!banners.length && !portraits.length) return;
+        var resEl = document.getElementById('db-hb-results');
+        if (!resEl || resEl.innerHTML.trim()) return;   // 用户已经搜索出结果就不覆盖
+        dbHbRenderList(banners, portraits, '已保留上次搜索的候选（' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面），点一张即下载生效：');
+        var hint = document.getElementById('db-hb-hint');
+        if (hint && !hint.textContent) hint.textContent = '下面是之前搜索保留下来的候选图，可直接点选；想重新找就点「搜索封面」。';
+      })
+      .catch(function () { /* 读不到已保留候选不影响手搜 */ });
+  }
+
   /** 编辑弹窗里搜索封面：一次请求同时拿到横幅组与竖版组（/api/library/banner/search 默认 kind=both） */
   function dbHbSearch() {
     var q = String((document.getElementById('db-hb-q') || {}).value || '').trim();
@@ -3372,7 +3479,6 @@
     var btn = document.getElementById('db-hb-search');
     if (!q) { hint.textContent = '先输入游戏名。'; return; }
     hint.textContent = '正在搜索「' + q + '」的封面（横幅 + 竖版，Steam + SteamGridDB，最长约 30 秒）…';
-    resEl.innerHTML = '';
     if (btn) btn.disabled = true;
     fetch('/api/library/banner/search?q=' + encodeURIComponent(q) +
       '&id=' + encodeURIComponent(dbEditId || '') + '&source=' + encodeURIComponent(src))
@@ -3383,6 +3489,7 @@
         var banners = j.banners || [];
         var portraits = j.portraits || [];
         if (!banners.length && !portraits.length) {
+          resEl.innerHTML = '';
           hint.textContent = '没搜到封面' +
             (src !== 'steam' && j.sgdbConfigured === false ? '（SteamGridDB 还没配 key，可在导入页填上）' : '') +
             '。可换来源再试，或用最下方的手动补封面 / 手补横幅。';
@@ -3392,28 +3499,7 @@
         if (j.steamCount) tags.push('Steam ' + j.steamCount);
         if (j.sgdbCount) tags.push('SteamGridDB ' + j.sgdbCount);
         hint.textContent = '找到 ' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面（' + tags.join(' + ') + '），点一张即下载并生效：';
-        var all = banners.concat(portraits);
-        var card = function (it, i, pt) {
-          return '<div class="db-hb-card' + (pt ? ' pt' : '') + '" data-i="' + i + '" title="' + esc(it.name || '') + '">' +
-            '<img src="' + esc(it.thumb || it.url) + '" alt="">' +
-            '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : 'Steam') +
-            (it.width && it.height ? ' · ' + it.width + '×' + it.height : '') + '</span>' +
-            (it.name ? '<span class="db-hb-name">' + esc(it.name) + '</span>' : '') +
-            '</div>';
-        };
-        var html = '';
-        if (banners.length) {
-          html += '<div class="db-hb-sec">横幅 · 网格视图<span>' + banners.length + ' 张 · 写 headerImage</span></div>' +
-            '<div class="db-hb-grid">' + banners.map(function (it, i) { return card(it, i, false); }).join('') + '</div>';
-        }
-        if (portraits.length) {
-          html += '<div class="db-hb-sec">竖版封面 · 列表视图<span>' + portraits.length + ' 张 · 写 cover</span></div>' +
-            '<div class="db-hb-grid pt">' + portraits.map(function (it, i) { return card(it, banners.length + i, true); }).join('') + '</div>';
-        }
-        resEl.innerHTML = html;
-        [].forEach.call(resEl.querySelectorAll('.db-hb-card'), function (el) {
-          el.addEventListener('click', function () { dbHbApply(all[Number(el.getAttribute('data-i'))], el); });
-        });
+        dbHbRenderList(banners, portraits, '');
       })
       .catch(function (e) { if (btn) btn.disabled = false; hint.textContent = '搜索出错：' + e.message; });
   }
@@ -3450,6 +3536,10 @@
         }
       }
       dbRefreshPreview(g, field);
+      // 取消手选后，候选区里同组的「当前选中」标记去掉
+      [].forEach.call(document.querySelectorAll('#db-hb-results .db-hb-card'), function (c) {
+        if (c.getAttribute('data-kind') === (field === 'cover' ? 'portrait' : 'banner')) c.classList.remove('is-current');
+      });
       hint.textContent = val
         ? '已取消手选：' + label + '恢复为之前的自动图。'
         : '已取消手选：' + label + '已清空（可重新搜索选图，或等自动补图）。';
@@ -3488,6 +3578,11 @@
         dbPatchStandardField(g, 'headerImage', j.value);
         dbRefreshPreview(g, 'headerImage');
       }
+      // 候选区标出当前选中那张（同组其它取消）
+      [].forEach.call(document.querySelectorAll('#db-hb-results .db-hb-card'), function (c) {
+        if (c.getAttribute('data-kind') === kind) c.classList.remove('is-current');
+      });
+      if (el) el.classList.add('is-current');
       hint.textContent = okTxt;
     }).catch(function (e) { if (el) el.classList.remove('active'); hint.textContent = '应用出错：' + e.message; });
   }
@@ -3539,9 +3634,9 @@
       if (el && value) el.value = String(value);
     };
     var filled = [];
-    var zhEl = document.getElementById('db-e-zh');
+    var zhEl = document.getElementById('db-e-zhHans');
     if (zhEl && it.nameZh && hasCJK(it.nameZh) && !hasCJK(zhEl.value)) {
-      zhEl.value = it.nameZh; filled.push('中文名');
+      zhEl.value = it.nameZh; filled.push('简体中文名');
     }
     if (!document.getElementById('db-e-en').value && it.nameEn) { setVal('en', it.nameEn); filled.push('英文名'); }
     if (!document.getElementById('db-e-releaseDate').value && it.releaseDate) { setVal('releaseDate', String(it.releaseDate).slice(0, 10)); filled.push('发售日'); }
@@ -3558,6 +3653,7 @@
   function dbCloseEdit() {
     document.getElementById('db-edit-mask').style.display = 'none';
     dbEditId = null;
+    dbEditNames = { 'zh-Hans': '', 'zh-Hant': '', en: '', ja: '' };
   }
 
   function dbSaveEdit() {
@@ -3575,13 +3671,28 @@
     entry.overrides = Object.assign({}, g.overrides || {});
     var locked = [];
     if (name !== g.displayName) { entry.displayName = name; entry.overrides.displayName = true; locked.push(true); }
-    var zh = val('zh'), en = val('en');
-    if (zh !== (g.names && g.names.zh || '') || en !== (g.names && g.names.en || '')) {
-      entry.names = entry.names || { en: null, zh: null, zhSource: null };
-      if (zh) { entry.names.zh = zh; if (!entry.names.zhSource || entry.names.zhSource === 'steam-appdetails') entry.names.zhSource = 'manual'; }
-      else entry.names.zh = null;
-      entry.names.en = en || entry.names.en;
-      entry.overrides.names = true; locked.push(true);
+    // 四语种名称：只把相对打开时基准有改动的语种提交给后端，写 SQLite work_name（source='manual'）。
+    var langFields = [['zh-Hans', 'zhHans'], ['zh-Hant', 'zhHant'], ['en', 'en'], ['ja', 'ja']];
+    var langVals = {};
+    var namesByLang = {};
+    var namesDirty = false;
+    langFields.forEach(function (pair) {
+      var lang = pair[0];
+      var v = val(pair[1]);
+      langVals[lang] = v;
+      var base = dbEditNames && dbEditNames[lang] != null ? String(dbEditNames[lang]).trim() : '';
+      if (v !== base) { namesByLang[lang] = v; namesDirty = true; }
+    });
+    if (namesDirty) {
+      entry.names = Object.assign({}, entry.names || {});
+      entry.names.zhHans = langVals['zh-Hans'] || null;
+      entry.names.zhHant = langVals['zh-Hant'] || null;
+      entry.names.en = langVals.en || null;
+      entry.names.ja = langVals.ja || null;
+      entry.names.zh = langVals['zh-Hans'] || langVals['zh-Hant'] || null;
+      entry.names.zhSource = entry.names.zh ? 'manual' : null;
+      entry.overrides.names = true;
+      locked.push(true);
     }
     var aliasNew = splitList(val('aliases'));
     if (aliasNew.join('|') !== (g.aliases || []).join('|')) { entry.aliases = aliasNew; entry.overrides.aliases = true; locked.push(true); }
@@ -3596,14 +3707,16 @@
     var sd = val('shortDescription');
     if (sd !== (g.shortDescription || '')) { entry.shortDescription = sd || null; entry.overrides.shortDescription = true; locked.push(true); }
     if (locked.length) entry.meta = Object.assign({}, entry.meta, { manual: true });
+    var payload = { entry: entry };
+    if (namesDirty) payload.namesByLang = namesByLang;
     fetch('/api/library/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entry: entry }),
+      body: JSON.stringify(payload),
     }).then(function (r) { return r.json(); }).then(function (j) {
       if (j && j.ok) {
         DB = null;                          // 强制下次重新读库
-        hint.textContent = '已保存 ✓（锁定 ' + locked.length + ' 个字段）';
+        hint.textContent = '已保存 ✓（锁定 ' + locked.length + ' 个字段' + (namesDirty ? '，语种名已写入 work_name' : '') + '）';
         setTimeout(function () { dbCloseEdit(); dbLoad().then(renderDatabase); }, 500);
       } else {
         hint.textContent = '保存失败：' + ((j && j.error) || '未知错误');
@@ -3933,20 +4046,30 @@
     navigate('library');
   }
 
-  /** 供导入页调用：注入某平台的拉取结果并切过去 */
-  window.__applyPlatformData = function (platform, unified) {
+  /**
+   * 供导入页调用：拉取 / 重建 / 补全完成后切到游戏库并刷新。
+   * 数据源 = SQLite 标准库（重拉 /api/standard）；旧的 unified 入参已废弃、直接忽略。
+   */
+  window.__applyPlatformData = function (platform) {
     var def = SOURCES[platform];
-    if (!def) return;
-    if (unified) { window[def.varName] = unified; }
-    refreshData();             // 重建「全部」合并视图，把新平台的数据算进去
+    if (!def) return Promise.resolve();
     var btn = document.getElementById('src-' + platform + '-btn');
     if (btn) { btn.disabled = false; btn.title = ''; }   // 之前是禁用状态，拉取后放开
-    setSource(platform);
+    return reloadStandardData().then(function () {
+      refreshData();
+      currentPlatform = def.platform || 'all';
+      [].forEach.call(document.querySelectorAll('.src-btn[data-src]'), function (b) {
+        b.classList.toggle('active', b.getAttribute('data-src') === platform);
+      });
+      currentPage = 'library';
+      navigate('library');
+      return true;
+    });
   };
 
   /** 兼容旧调用（“查看我的 Steam”） */
-  window.__applySteamData = function (unified) {
-    window.__applyPlatformData('steam', unified);
+  window.__applySteamData = function () {
+    return window.__applyPlatformData('steam');
   };
 
   /* ==================== 资源补齐（后台任务进度，2026-10-21） ====================

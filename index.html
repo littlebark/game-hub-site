@@ -436,30 +436,16 @@
   <!-- 经典 script 标签，按依赖顺序加载；不使用 type="module"、不使用 import -->
   <!-- 线上只读版开关：发布脚本会把 false 改成 true（隐藏导入/隐藏等写功能，只留浏览） -->
   <script>window.GH_STATIC = true;</script>
-  <!-- 每拉取一个官方平台，就单独生成一份 data_<平台>.js；各平台互不合并，按自己的规则展示。
-       文件不存在时服务器会返回空桩（内容为 null），页面显示引导。 -->
-  <script src="data_steam.js"></script>
-  <script src="data_xbox.js"></script>
-  <!-- RA（RetroAchievements）：由本地解析「另存为」网页生成，按主机拆成 ra-nes / ra-gba … 多个平台 -->
-  <script src="data_ra.js"></script>
-  <!-- Epic：由本地程序用 Epic 官方（社区逆向）游戏库 / 时长 / 商品接口生成 -->
-  <script src="data_epic.js"></script>
-  <!-- Nintendo：一个数据源下挂 nintendo-switch / nintendo-switch2 / nintendo-3ds 三台主机 -->
-  <script src="data_nintendo.js"></script>
-  <!-- Nintendo 游玩日历：每款按天记录 + 全平台按天汇总（总日历用） -->
-  <script src="data_nintendo_calendar.js"></script>
-  <!-- 手机（屏幕账本）：手动导入 json/zip 后由本地程序生成，每次整份替换 -->
-  <script src="data_phone.js"></script>
-  <script src="data_year.js"></script>
-  <script src="data_xbox_ach.js"></script>
-  <!-- 模拟器（RetroArch / PCSX2 / Dolphin 本地计数器）与 PC（Playnite 本地库）：
-       点导入页「重建」按钮后由本地程序生成；文件不存在时服务器返回空桩，页面正常显示引导 -->
-  <script src="data_emu.js"></script>
-  <script src="data_pc.js"></script>
-  <!-- 自定义标记（通关 / 弃坑 …）：只存手改，重新拉数据不会冲掉；线上只读版照样能看 -->
+  <!-- 2026-12-24 切 SQLite：各平台游戏数据统一由下面「标准数据加载器」从 /api/standard 异步读取
+       （SQLite 导出），不再用 <script src="data_<平台>.js"> 加载旧快照文件。
+       那些 data_*.js 仍由各平台拉取器生成，保留作适配器导入源 / 离线兜底，但网页不加载。 -->
+  <!-- 自定义标记（通关 / 弃坑 …）：唯一真源 SQLite user_game_mark，data_custom.js 是派生快照；
+       线上只读版照样能看 -->
   <script src="data_custom.js"></script>
-  <!-- 标准数据加载器（游戏库页唯一数据源）：
-       - 本地（GH_STATIC=false）：异步 fetch /api/standard，直接读后端标准库 standard_games.json；
+  <script src="data_xbox_ach.js"></script>
+  <script src="data_year.js"></script>
+  <!-- 标准数据加载器（游戏库页 / 生涯页唯一数据源）：
+       - 本地（GH_STATIC=false）：异步 fetch /api/standard，直接读 SQLite 导出的标准数据；
        - 线上（GH_STATIC=true）：无后端，同步注入 standard_preview_data.js 静态镜像。
        两种模式都保证 standard_view.js 顶层读到的是同一个数组引用，渲染器无需改动。 -->
   <script>
@@ -974,11 +960,8 @@
               var nav = document.querySelector('.nav-btn[data-page="library"]');
               if (nav) nav.click();
             };
-            // 自动把最新数据刷进当前页面
-            fetch('/data_epic.js?t=' + Date.now()).then(function (x) { return x.text(); }).then(function (t) {
-              var mm = t.match(/window\.GAME_DATA_EPIC\s*=\s*([\s\S]*?);\s*$/m);
-              if (mm && window.__applyPlatformData) { try { window.__applyPlatformData('epic', JSON.parse(mm[1])); } catch (e) {} }
-            }).catch(function () {});
+            // 自动刷新游戏库（标准数据来自 SQLite：重拉 /api/standard，不再读 data_epic.js）
+            if (window.__applyPlatformData) { try { window.__applyPlatformData('epic'); } catch (e) {} }
             render();
           }
         } catch (e) { /* 轮询失败下一轮再试 */ }
@@ -1204,15 +1187,8 @@
 
     /* ---------- 补全全部（后台跑，前端轮询进度） ---------- */
     function applyEnriched() {
-      fetch('/api/ra/status').then(function (x) { return x.json(); }).then(function (d) {
-        // 重新读一份最新的前端数据文件，让页面立刻用上新补的时长/成就
-        fetch('/data_ra.js?t=' + Date.now()).then(function (x2) { return x2.text(); }).then(function (t) {
-          var m = t.match(/window\.GAME_DATA_RETRO\s*=\s*([\s\S]*?);\s*$/m);
-          if (m && window.__applyPlatformData) {
-            try { window.__applyPlatformData('retro', JSON.parse(m[1])); } catch (e) { /* 解析失败就保持现状 */ }
-          }
-        }).catch(function () { /* 忽略 */ });
-      }).catch(function () { /* 忽略 */ });
+      // 补全结果已写入 SQLite → 重拉 /api/standard 刷新游戏库（不再读 data_ra.js）
+      if (window.__applyPlatformData) { try { window.__applyPlatformData('retro'); } catch (e) {} }
     }
 
     enrichBtn.onclick = async function () {
@@ -1681,7 +1657,7 @@
   <!-- ============ 手机（屏幕账本）：两个入口 ============
        主链路：安卓 App 经局域网接口直连（POST /api/phone/usage|icons），见 docs/09；
        这里保留手动选文件作兜底：① .json 使用数据  ② .zip 图标包。
-       接口会挡旧数据倒灌 / 图标重复入库；导入完重载 data_phone.js 并重绘，不整页刷新。
+       接口会挡旧数据倒灌 / 图标重复入库；导入完重拉 /api/standard 并重绘，不整页刷新。
        ============================================================ -->
   <script>
   (function () {
@@ -1727,14 +1703,14 @@
         .catch(function () { stEl.textContent = '读取状态失败（本地程序没在运行？）'; });
     }
 
-    /** 导入成功后重载 data_phone.js（带时间戳绕开缓存），再让 app.js 重算重绘 */
+    /** 导入成功后重拉 /api/standard（SQLite）并重绘，不再加载 data_phone.js */
     function reloadPhoneData() {
       return new Promise(function (resolve) {
-        var s = document.createElement('script');
-        s.src = 'data_phone.js?t=' + Date.now();
-        s.onload = function () { try { window.GH_AFTER_SOURCE_RELOAD('phone'); } catch (e) {} resolve(); };
-        s.onerror = function () { resolve(); };
-        document.body.appendChild(s);
+        try {
+          var p = window.GH_AFTER_SOURCE_RELOAD ? window.GH_AFTER_SOURCE_RELOAD('phone') : null;
+          if (p && p.then) p.then(function () { resolve(); }, function () { resolve(); });
+          else resolve();
+        } catch (e) { resolve(); }
       });
     }
 
@@ -1808,20 +1784,16 @@
     }
     function fmtWhen(iso) { return iso ? String(iso).slice(0, 19).replace('T', ' ') : ''; }
 
-    /** 重建后重载 data_emu.js / data_pc.js（带时间戳绕缓存），让页面立即用新数据 */
+    /** 重建后重拉 /api/standard（SQLite）并重绘，不再加载 data_emu.js / data_pc.js */
     function reloadSource(src) {
-      var file = src === 'emu' ? 'data_emu.js' : 'data_pc.js';
       return new Promise(function (resolve) {
-        var s = document.createElement('script');
-        s.src = file + '?t=' + Date.now();
-        s.onload = function () {
-          try { window.GH_AFTER_SOURCE_RELOAD(src); } catch (e) {}
+        try {
           var btn = document.getElementById('src-' + src + '-btn');
           if (btn) { btn.disabled = false; btn.title = ''; }
-          resolve();
-        };
-        s.onerror = function () { resolve(); };
-        document.body.appendChild(s);
+          var p = window.GH_AFTER_SOURCE_RELOAD ? window.GH_AFTER_SOURCE_RELOAD(src) : null;
+          if (p && p.then) p.then(function () { resolve(); }, function () { resolve(); });
+          else resolve();
+        } catch (e) { resolve(); }
       });
     }
 
@@ -2177,11 +2149,8 @@
     }
 
     function reloadTabData(src) {
-      var file = src === 'emu' ? 'data_emu.js' : 'data_pc.js';
-      var s = document.createElement('script');
-      s.src = file + '?t=' + Date.now();
-      s.onload = function () { try { window.GH_AFTER_SOURCE_RELOAD(src); } catch (e) {} };
-      document.body.appendChild(s);
+      // 补全结果已写 SQLite → 重拉 /api/standard 刷新（不再加载 data_pc.js / data_emu.js）
+      try { if (window.GH_AFTER_SOURCE_RELOAD) window.GH_AFTER_SOURCE_RELOAD(src); } catch (e) {}
     }
 
     enrichBtn.addEventListener('click', function () {
