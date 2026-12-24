@@ -3063,8 +3063,10 @@
     return (DB || []).filter(function (g) { return g.id === id; })[0] || null;
   }
 
-  function dbOpenEdit(g) {
+  function dbOpenEdit(g, opts) {
     dbEditId = g.id;
+    if (!(opts && opts.keepOrigin)) dbMergeOriginId = g.id;
+    if (dbMergeNotice && dbMergeNotice.rootId !== g.id) dbMergeNotice = null;
     // 弹窗头部：封面 + 名字 + 平台，确认在改哪款
     var head = '<div class="db-e-head">' +
       (g.cover ? '<img src="' + esc(g.cover) + '" alt="">'
@@ -3157,7 +3159,7 @@
       row('publishers', '发行商', listJoin(g.publishers), '') +
       row('genres', '类型', listJoin(g.genres), '如 动作、角色扮演') +
       row('shortDescription', '简介', g.shortDescription, '一两句话介绍', true) +
-      bannerManualBox + coverBox;
+      bannerManualBox + coverBox + dbMergeBoxHtml(g);
     document.getElementById('db-edit-hint').textContent = '';
     document.getElementById('db-edit-mask').style.display = 'flex';
     // 从 work_name 读当前四语种值：只覆盖用户还没动过的输入框，不打断正在输入的内容。
@@ -3191,6 +3193,7 @@
     dbCropInit('banner', g);
     dbCropInit('cover', g);
     dbHbLoadCandidates(g);
+    dbMergeBind(g);
   }
 
   /* ===== 手动补封面 / 手补横幅：canvas 裁剪（拖动 + 缩放），预览即导出结果 ===== */
@@ -3635,10 +3638,349 @@
       : '这条没有可补的空字段（已有资料都保留了）。';
   }
 
+  /* ===== 合并重复作品（2026-12-24）：手工确认，支持「把别人并进来 / 把自己并出去」+ 撤销 ===== */
+  var dbMergeNotice = null;     // { rootId, undoId, text } 本次弹窗里要显示的合并/撤销提示
+  var dbMergeOriginId = null;   // 本次打开弹窗时最初的作品 id（合并后被换成别的作品时，撤销回到原作品）
+  var dbMergeState = null;
+  var DB_MERGE_LANGS = [['zh-Hans', '简体'], ['zh-Hant', '繁体'], ['en', '英文'], ['ja', '日文']];
+
+  function dbMergeMinText(mins) {
+    var n = Number(mins || 0);
+    if (!n) return '0 分钟';
+    var h = Math.floor(n / 60), m = Math.round(n % 60);
+    return (h ? h + ' 小时' + (m ? ' ' + m + ' 分钟' : '') : m + ' 分钟');
+  }
+
+  function dbMergeNamesHtml(names) {
+    var html = DB_MERGE_LANGS.filter(function (p) { return names && names[p[0]]; }).map(function (p) {
+      return '<div class="db-merge-n"><span>' + p[1] + '</span>' + esc(names[p[0]]) + '</div>';
+    }).join('');
+    return html || '<div class="db-merge-n db-merge-dim"><span>名称</span>（没有分语种名称）</div>';
+  }
+
+  function dbMergeNamesText(names) {
+    var parts = DB_MERGE_LANGS.filter(function (p) { return names && names[p[0]]; }).map(function (p) {
+      return p[1] + ' ' + names[p[0]];
+    });
+    return parts.length ? parts.join(' / ') : '（无）';
+  }
+
+  /** 搜索/预览卡片里一行显示所有已填语种名（不含与展示名相同的那条也可，用于结果列表补充）。 */
+  function dbMergeNamesInline(names, skip) {
+    return DB_MERGE_LANGS.filter(function (p) {
+      return names && names[p[0]] && names[p[0]] !== skip;
+    }).map(function (p) {
+      return p[1] + '：' + names[p[0]];
+    }).join(' · ');
+  }
+
+  function dbMergeCardHtml(s, cls, badge) {
+    var cover = s.cover
+      ? '<img class="db-merge-cover" src="' + esc(s.cover) + '" alt="">'
+      : '<div class="db-merge-cover"></div>';
+    var platCount = {};
+    (s.games || []).forEach(function (gm) {
+      var pn = dbPlatName(gm.platform);
+      if (!platCount[pn]) platCount[pn] = { n: 0, titles: [] };
+      platCount[pn].n += 1;
+      if (gm.title) platCount[pn].titles.push(gm.title);
+    });
+    var plats = Object.keys(platCount).map(function (pn) {
+      var pc = platCount[pn];
+      return '<span class="db-tag" title="' + esc(pc.titles.join(' / ')) + '">' + esc(pn) + (pc.n > 1 ? ' ×' + pc.n : '') + '</span>';
+    }).join('') || '<span class="db-tag warn">没有平台记录</span>';
+    var bits = [];
+    if (s.releaseDate) bits.push('发售 ' + s.releaseDate);
+    if ((s.developers || []).length) bits.push('开发 ' + s.developers.slice(0, 2).join('、'));
+    if ((s.publishers || []).length) bits.push('发行 ' + s.publishers.slice(0, 2).join('、'));
+    if ((s.genres || []).length) bits.push('类型 ' + s.genres.slice(0, 4).join('、'));
+    var stats = s.gameCount + ' 条平台记录 · 总时长 ' + dbMergeMinText(s.totalMinutes);
+    if (s.screenshotCount) stats += ' · 玩家回忆 ' + s.screenshotCount + ' 张';
+    if (s.reviewCount) stats += ' · 评论 ' + s.reviewCount + ' 篇';
+    var alias = (s.aliases || []).length
+      ? '<div class="db-merge-meta db-merge-dim">别名 ' + s.aliases.length + ' 个：' + esc(s.aliases.slice(0, 5).join('、')) + (s.aliases.length > 5 ? ' …' : '') + '</div>'
+      : '';
+    return '<div class="db-merge-card' + (cls ? ' ' + cls : '') + '">' +
+      (badge ? '<div class="db-merge-badge">' + badge + '</div>' : '') +
+      '<div class="db-merge-card-top">' + cover +
+        '<div class="db-merge-card-info">' +
+          '<div class="db-merge-nm">' + esc(s.displayName || s.id) + '</div>' +
+          '<div class="db-merge-plats">' + plats + '</div>' +
+          dbMergeNamesHtml(s.names) +
+        '</div>' +
+      '</div>' +
+      '<div class="db-merge-meta">' + (bits.length ? esc(bits.join(' · ')) : '<span class="db-merge-dim">无发售日 / 厂商 / 类型</span>') + '</div>' +
+      '<div class="db-merge-meta">' + esc(stats) + '</div>' + alias +
+    '</div>';
+  }
+
+  function dbMergeBoxHtml(g) {
+    var notice = (dbMergeNotice && dbMergeNotice.rootId === g.id)
+      ? '<div class="db-merge-notice" id="db-merge-notice">' + esc(dbMergeNotice.text) +
+        (dbMergeNotice.undoId ? ' <button type="button" class="src-btn" id="db-merge-undo">撤销这次合并</button>' : '') + '</div>'
+      : '';
+    return '<div class="db-merge" id="db-merge">' +
+      '<div class="db-merge-title">合并重复作品</div>' +
+      '<div class="db-add-hint" style="margin:0 0 8px">同一款游戏在库里出现了两条（比如 Epic 一条中文名、Xbox 一条英文名），可以在这里手动合并成一条。<b>只合并本编辑弹窗里的公共资料</b>（名称、别名、发售日、开发商、发行商、类型、简介、封面/横幅）；各平台自己的记录（游玩时长、游玩平台、成就、游玩记录、玩家回忆、评论）<b>原样留在各自的平台条目下</b>，不改也不丢。</div>' +
+      notice +
+      '<div class="db-merge-dir">' +
+        '<label><input type="radio" name="db-merge-dir" value="into" checked> 把别的作品合并到当前作品（保留当前作品）</label>' +
+        '<label><input type="radio" name="db-merge-dir" value="out"> 把当前作品合并到别的作品（保留对方）</label>' +
+      '</div>' +
+      '<div class="db-merge-row">' +
+        '<input id="db-merge-q" class="db-input" placeholder="搜作品名 / 别名 / 平台 ID（中、英、日文都行）" autocomplete="off">' +
+        '<button class="src-btn" id="db-merge-go" type="button">搜索</button>' +
+      '</div>' +
+      '<div class="db-add-hint" id="db-merge-hint" style="margin:4px 0"></div>' +
+      '<div class="db-merge-results" id="db-merge-results"></div>' +
+      '<div id="db-merge-preview"></div>' +
+    '</div>';
+  }
+
+  /** 合并/撤销成功后统一刷新：重新读库 + 重拉标准数据 + 重绘数据库列表，并重新打开指定作品。 */
+  function dbReloadAfterMerge(openId, keepOrigin) {
+    DB = null;
+    return Promise.all([dbLoad(true), reloadStandardData()]).then(function () {
+      refreshData();
+      if (currentPage === 'library') renderLibrary();
+      if (currentPage === 'career') renderCareer();
+      renderDatabase();
+      var root = dbGetGame(openId);
+      if (root) dbOpenEdit(root, { keepOrigin: keepOrigin });
+      else dbCloseEdit();
+    });
+  }
+
+  function dbMergeConfirm(state, btn) {
+    var p = state.preview;
+    if (!p || state.busy) return;
+    state.busy = true;
+    if (btn) btn.disabled = true;
+    state.hintEl.textContent = '正在合并…';
+    fetch('/api/work/merge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ into: p.into.id, from: p.from.id }),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || '合并失败');
+      dbMergeNotice = {
+        rootId: j.rootId,
+        undoId: j.logId,
+        text: '已把「' + p.from.displayName + '」并入「' + p.into.displayName + '」（' + (j.gamesMoved || 0) + ' 条平台记录原样保留；公共资料合并：名称 ' + (j.names || 0) + ' 条、封面 ' + (j.covers || 0) + ' 张）。',
+      };
+      return dbReloadAfterMerge(j.rootId, true);
+    }).catch(function (e) {
+      state.busy = false;
+      if (btn) btn.disabled = false;
+      state.hintEl.textContent = '合并失败：' + ((e && e.message) || e);
+    });
+  }
+
+  function dbMergeUndo(state, btn) {
+    var n = dbMergeNotice;
+    if (!n || !n.undoId) return;
+    if (!window.confirm('撤销这次合并？两条作品会恢复到合并前的状态；合并后对它们做的其它修改可能丢失。')) return;
+    if (btn) btn.disabled = true;
+    if (state && state.hintEl) state.hintEl.textContent = '正在撤销…';
+    fetch('/api/work/merge/undo', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: n.undoId }),
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || '撤销失败');
+      var restoredId = (j.restoredIds && j.restoredIds[0]) || '';
+      var openId = (dbMergeOriginId && (dbMergeOriginId === restoredId || dbMergeOriginId === j.rootId))
+        ? dbMergeOriginId : (restoredId || j.rootId);
+      dbMergeNotice = { rootId: openId, undoId: 0, text: '已撤销合并，两条作品已恢复。' };
+      return dbReloadAfterMerge(openId, true);
+    }).catch(function (e) {
+      if (btn) btn.disabled = false;
+      if (state && state.hintEl) state.hintEl.textContent = '撤销失败：' + ((e && e.message) || e);
+    });
+  }
+
+  function dbMergeShowPreview(state, cand) {
+    var g = state.g;
+    var into = state.dir === 'into' ? g.id : cand.id;
+    var from = state.dir === 'into' ? cand.id : g.id;
+    state.candidate = cand;
+    state.preview = null;
+    state.hintEl.textContent = '正在生成合并预览…';
+    state.previewEl.innerHTML = '';
+    fetch('/api/work/merge/preview?into=' + encodeURIComponent(into) + '&from=' + encodeURIComponent(from))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (dbMergeState !== state) return;
+        if (!j || !j.ok) { state.hintEl.textContent = '预览失败：' + ((j && j.error) || '未知错误'); return; }
+        state.preview = j;
+        state.hintEl.textContent = '';
+        var r = j.result || {};
+        var addedTitles = (r.addedNames || []).filter(function (x) { return x.kind === 'title'; }).map(function (x) { return x.name; });
+        var addedAlias = (r.addedNames || []).length - addedTitles.length;
+        var mergedPlats = (r.games || []).map(function (gm) {
+          return dbPlatName(gm.platform) + '：' + (gm.title || gm.externalId) + (gm.totalMinutes ? '（' + dbMergeMinText(gm.totalMinutes) + '）' : '');
+        });
+        var other = [
+          r.releaseDate ? '发售日 ' + r.releaseDate : '',
+          (r.developers || []).length ? '开发商 ' + r.developers.join('、') : '',
+          (r.publishers || []).length ? '发行商 ' + r.publishers.join('、') : '',
+          (r.genres || []).length ? '类型 ' + r.genres.join('、') : '',
+        ].filter(Boolean).join(' · ') || '（两边都没有）';
+        var conflicts = (r.overrideConflicts || []).map(function (c) {
+          return '<li class="db-merge-warn">手改字段「' + esc(c.field) + '」两边都有且不同：保留主作品的值，丢弃被并入作品的值。</li>';
+        }).join('');
+        state.previewEl.innerHTML =
+          '<div class="db-merge-prev">' +
+            '<div class="db-merge-prev-title">合并预览</div>' +
+            '<div class="db-merge-compare">' +
+              dbMergeCardHtml(j.into, 'keep', '保留 · 主作品') +
+              dbMergeCardHtml(j.from, 'drop', '并入 · 合并后隐藏') +
+            '</div>' +
+            '<div class="db-merge-result">' +
+              '<div class="db-merge-result-title">合并后</div>' +
+              '<ul>' +
+                '<li><b>展示名</b>：' + esc(r.displayName || '') + '</li>' +
+                '<li><b>名称并集</b>：' + esc(dbMergeNamesText(r.names)) +
+                  (addedTitles.length ? '<div class="db-merge-meta">新增标题：' + esc(addedTitles.slice(0, 6).join('、')) + (addedTitles.length > 6 ? ' …' : '') + '</div>' : '') +
+                  (addedAlias > 0 ? '<div class="db-merge-meta">新增别名 ' + addedAlias + ' 个</div>' : '') + '</li>' +
+                '<li><b>其它公共字段</b>（本编辑弹窗里的）：' + esc(other) + '；封面/横幅候选并集（被并入作品的封面进候选，不会丢）。</li>' +
+                '<li><b>各平台记录原样保留</b>：' + (mergedPlats.length
+                  ? esc(mergedPlats.slice(0, 8).join('；') + (mergedPlats.length > 8 ? ' …' : ''))
+                  : '无') + '（共 ' + (r.gameCount || 0) + ' 条，总时长 ' + esc(dbMergeMinText(r.totalMinutes)) + '）<div class="db-merge-meta">每条的游玩时长、游玩平台、成就、游玩记录、玩家回忆（本次共 ' + (r.screenshotCount || 0) + ' 张）、评论（共 ' + (r.reviewCount || 0) + ' 篇）都留在各自平台条目下，不修改、不合并；只是两条作品合成一条，共用上面这份公共资料。</div></li>' +
+                conflicts +
+              '</ul>' +
+            '</div>' +
+            '<div class="db-merge-actions">' +
+              '<span class="db-merge-note">确认后会刷新弹窗到合并后的作品；当前弹窗里未保存的其它字段改动不会保留。合并可以事后撤销（只针对最近一次合并）。</span>' +
+              '<button type="button" class="src-btn" id="db-merge-cancel">返回重选</button>' +
+              '<button type="button" class="src-btn db-merge-confirm" id="db-merge-confirm">确认合并</button>' +
+            '</div>' +
+          '</div>';
+        var cancelBtn = state.previewEl.querySelector('#db-merge-cancel');
+        if (cancelBtn) cancelBtn.addEventListener('click', function () {
+          state.candidate = null; state.preview = null; state.previewEl.innerHTML = '';
+        });
+        var okBtn = state.previewEl.querySelector('#db-merge-confirm');
+        if (okBtn) okBtn.addEventListener('click', function () { dbMergeConfirm(state, okBtn); });
+      })
+      .catch(function (e) {
+        if (dbMergeState === state) state.hintEl.textContent = '预览出错：' + ((e && e.message) || e);
+      });
+  }
+
+  function dbMergeBind(g) {
+    var box = document.getElementById('db-merge');
+    if (!box) return;
+    var state = {
+      g: g, dir: 'into', results: [], candidate: null, preview: null, busy: false,
+      hintEl: document.getElementById('db-merge-hint'),
+      resultsEl: document.getElementById('db-merge-results'),
+      previewEl: document.getElementById('db-merge-preview'),
+    };
+    dbMergeState = state;
+    var q = document.getElementById('db-merge-q');
+    var go = document.getElementById('db-merge-go');
+
+    [].forEach.call(box.querySelectorAll('input[name="db-merge-dir"]'), function (r) {
+      r.addEventListener('change', function () {
+        if (!r.checked) return;
+        state.dir = r.value;
+        if (state.candidate) dbMergeShowPreview(state, state.candidate);
+      });
+    });
+
+    function doSearch() {
+      var text = String(q.value || '').trim();
+      if (!text) { state.hintEl.textContent = '先输入要搜索的游戏名、别名或平台 ID。'; return; }
+      state.hintEl.textContent = '正在搜索…';
+      state.resultsEl.innerHTML = '';
+      state.previewEl.innerHTML = '';
+      state.results = []; state.candidate = null; state.preview = null;
+      fetch('/api/work/merge/search?q=' + encodeURIComponent(text) + '&exclude=' + encodeURIComponent(g.id))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (dbMergeState !== state) return;
+          if (!j || !j.ok) { state.hintEl.textContent = '搜索失败：' + ((j && j.error) || '未知错误'); return; }
+          state.results = j.results || [];
+          state.hintEl.textContent = state.results.length
+            ? '找到 ' + state.results.length + ' 条作品，点一条查看合并预览。'
+            : '没有找到其它作品，换个关键词试试（中英日文名、别名、平台 ID 都能搜）。';
+          state.resultsEl.innerHTML = state.results.map(function (s, i) {
+            var namesInline = dbMergeNamesInline(s.names, s.displayName);
+            var pcount = {};
+            (s.games || []).forEach(function (gm) {
+              var pn = dbPlatName(gm.platform);
+              pcount[pn] = (pcount[pn] || 0) + 1;
+            });
+            var tags = Object.keys(pcount).map(function (pn) {
+              return '<span class="db-tag">' + esc(pn) + (pcount[pn] > 1 ? ' ×' + pcount[pn] : '') + '</span>';
+            }).join('') || '<span class="db-tag warn">没有平台记录</span>';
+            return '<div class="db-merge-item" data-idx="' + i + '">' +
+              (s.cover ? '<img class="db-merge-thumb" src="' + esc(s.cover) + '" alt="">' : '<div class="db-merge-thumb"></div>') +
+              '<div class="db-merge-item-info">' +
+                '<div class="db-merge-nm">' + esc(s.displayName || s.id) + '</div>' +
+                '<div class="db-merge-item-sub">' +
+                  tags +
+                  (namesInline ? '<span class="db-merge-dim">' + esc(namesInline) + '</span>' : '') +
+                '</div>' +
+                (function () {
+                  var titles = (s.games || []).map(function (gm) { return gm.title; }).filter(function (t, i, arr) {
+                    return t && t !== s.displayName && arr.indexOf(t) === i;
+                  });
+                  return titles.length ? '<div class="db-merge-meta db-merge-dim">平台标题：' + esc(titles.slice(0, 3).join(' / ') + (titles.length > 3 ? ' …' : '')) + '</div>' : '';
+                })() +
+                '<div class="db-merge-meta">' + esc(s.gameCount + ' 条平台记录 · 总时长 ' + dbMergeMinText(s.totalMinutes)) +
+                  (s.releaseDate ? ' · ' + esc(s.releaseDate) : '') +
+                  ((s.developers || []).length ? ' · ' + esc(s.developers[0]) : '') + '</div>' +
+              '</div>' +
+              '<span class="db-merge-pick">查看合并预览 →</span>' +
+            '</div>';
+          }).join('');
+          [].forEach.call(state.resultsEl.querySelectorAll('.db-merge-item'), function (el) {
+            el.addEventListener('click', function () {
+              var cand = state.results[Number(el.getAttribute('data-idx'))];
+              if (cand) dbMergeShowPreview(state, cand);
+            });
+          });
+        })
+        .catch(function (e) { if (dbMergeState === state) state.hintEl.textContent = '搜索出错：' + ((e && e.message) || e); });
+    }
+    go.addEventListener('click', doSearch);
+    q.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+    var undoBtn = document.getElementById('db-merge-undo');
+    if (undoBtn) undoBtn.addEventListener('click', function () { dbMergeUndo(state, undoBtn); });
+
+    // 打开弹窗时查一下：这个作品最近一次合并是否还能撤销（没有本次提示时显示）
+    if (!(dbMergeNotice && dbMergeNotice.rootId === g.id)) {
+      fetch('/api/work/merge/status?id=' + encodeURIComponent(g.id))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (dbMergeState !== state || !j || !j.ok || !j.undo) return;
+          var u = j.undo;
+          dbMergeNotice = {
+            rootId: g.id, undoId: u.id,
+            text: '最近一次合并（' + String(u.createdAt || '').replace('T', ' ').slice(0, 16) + '）把「' + (u.fromNames || []).join('、') + '」并入了当前作品。',
+          };
+          var boxEl = document.getElementById('db-merge');
+          if (boxEl && !document.getElementById('db-merge-notice')) {
+            var div = document.createElement('div');
+            div.className = 'db-merge-notice'; div.id = 'db-merge-notice';
+            div.innerHTML = esc(dbMergeNotice.text) + ' <button type="button" class="src-btn" id="db-merge-undo">撤销这次合并</button>';
+            boxEl.insertBefore(div, boxEl.querySelector('.db-merge-dir'));
+            var ub = div.querySelector('#db-merge-undo');
+            if (ub) ub.addEventListener('click', function () { dbMergeUndo(state, ub); });
+          }
+        }).catch(function () { /* 状态读不到不影响手动合并 */ });
+    }
+  }
+
   function dbCloseEdit() {
     document.getElementById('db-edit-mask').style.display = 'none';
     dbEditId = null;
     dbEditNames = { 'zh-Hans': '', 'zh-Hant': '', en: '', ja: '' };
+    dbMergeNotice = null;
+    dbMergeOriginId = null;
+    dbMergeState = null;
   }
 
   function dbSaveEdit() {

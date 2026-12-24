@@ -3181,3 +3181,52 @@ html[data-theme="dark"] .nav-yearbook:hover {
 .mb-files { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 8px; }
 .mb-file { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--text-2); padding: 3px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (max-width: 760px) { .mb-row { flex-direction: column; align-items: stretch; } .mb-row .src-btn { width: 100%; } }
+
+/* ===== 游戏数据库：合并重复作品（2026-12-24） ===== */
+.db-merge { border: 1px solid var(--border, #e3e8f2); border-radius: 10px; padding: 12px 12px 14px; margin: 16px 0 6px; background: var(--bg-2, #f6f8fc); }
+.db-merge-title { font-size: 14px; font-weight: 700; color: var(--text-0, #1d2433); margin-bottom: 4px; }
+.db-merge .src-btn { width: auto; margin: 0; }
+.db-merge .db-tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 20px; background: #e6efff; color: var(--accent); margin-right: 4px; }
+.db-merge .db-tag.warn { background: #fff3e0; color: #b26a00; }
+html[data-theme="dark"] .db-merge .db-tag { background: var(--bg-3); color: var(--accent); }
+.db-merge-notice { font-size: 12px; line-height: 1.6; background: #e8f1ff; color: #1d4f9e; border: 1px solid #c9ddff; border-radius: 8px; padding: 7px 10px; margin: 6px 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html[data-theme="dark"] .db-merge-notice { background: #14283f; color: #9cc4ff; border-color: #28496e; }
+.db-merge-dir { display: flex; flex-direction: column; gap: 5px; margin: 8px 0; }
+.db-merge-dir label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-0, #1d2433); cursor: pointer; }
+.db-merge-row { display: flex; gap: 8px; align-items: center; }
+.db-merge-row .db-input { flex: 1; min-width: 0; width: auto; }
+.db-merge-results { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.db-merge-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border, #e3e8f2); border-radius: 8px; background: var(--card, #fff); cursor: pointer; }
+.db-merge-item:hover { border-color: var(--accent, #3b6fe0); box-shadow: 0 1px 6px rgba(25,45,90,.1); }
+.db-merge-thumb { width: 42px; height: 56px; object-fit: cover; border-radius: 5px; background: var(--bg-3, #e9edf4); flex: none; }
+.db-merge-item-info { flex: 1; min-width: 0; }
+.db-merge-nm { font-size: 14px; font-weight: 600; color: var(--text-0, #1d2433); word-break: break-word; }
+.db-merge-item-sub { font-size: 12px; color: var(--text-1); margin: 3px 0 2px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.db-merge-pick { flex: none; font-size: 12px; color: var(--accent, #3b6fe0); white-space: nowrap; }
+.db-merge-meta { font-size: 11.5px; color: var(--text-1); line-height: 1.6; }
+.db-merge-dim { color: var(--text-2); }
+.db-merge-prev { margin-top: 10px; border: 1px solid var(--accent, #3b6fe0); border-radius: 10px; padding: 10px 12px 12px; background: var(--card, #fff); }
+.db-merge-prev-title { font-size: 13px; font-weight: 700; color: var(--text-0); margin-bottom: 8px; }
+.db-merge-compare { display: flex; gap: 8px; flex-wrap: wrap; }
+.db-merge-card { flex: 1 1 260px; min-width: 0; position: relative; border: 1px solid var(--border, #e3e8f2); border-radius: 8px; padding: 26px 10px 10px; background: var(--bg-2, #f6f8fc); }
+.db-merge-card.keep { border-color: #7fb08a; background: #f2faf4; }
+.db-merge-card.drop { border-color: #d8a9a9; background: #fbf3f3; }
+html[data-theme="dark"] .db-merge-card.keep { border-color: #2f6b45; background: #14271c; }
+html[data-theme="dark"] .db-merge-card.drop { border-color: #6e3333; background: #2a1818; }
+.db-merge-badge { position: absolute; top: 7px; left: 10px; font-size: 11px; font-weight: 600; color: #fff; background: #3e8e5a; border-radius: 20px; padding: 1px 8px; }
+.db-merge-card.drop .db-merge-badge { background: #b05a5a; }
+.db-merge-card-top { display: flex; gap: 10px; align-items: flex-start; }
+.db-merge-cover { width: 54px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--bg-3, #e9edf4); flex: none; }
+.db-merge-card-info { flex: 1; min-width: 0; }
+.db-merge-plats { display: flex; flex-wrap: wrap; gap: 3px; margin: 4px 0 5px; }
+.db-merge-n { font-size: 12px; color: var(--text-0); line-height: 1.55; word-break: break-word; }
+.db-merge-n span { display: inline-block; font-size: 10px; color: var(--text-2); background: var(--bg-3, #e9edf4); border-radius: 4px; padding: 0 4px; margin-right: 5px; }
+.db-merge-result { margin-top: 10px; }
+.db-merge-result-title { font-size: 12.5px; font-weight: 700; color: var(--text-0); margin-bottom: 4px; }
+.db-merge-result ul { margin: 0; padding-left: 18px; }
+.db-merge-result li { font-size: 12px; color: var(--text-1); line-height: 1.75; word-break: break-word; }
+.db-merge-result li b { color: var(--text-0); font-weight: 600; }
+.db-merge-warn { color: #b26a00 !important; }
+.db-merge-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border, #e3e8f2); }
+.db-merge-note { flex: 1 1 240px; font-size: 11.5px; color: var(--text-2); line-height: 1.6; }
+.db-merge-confirm { background: var(--accent, #3b6fe0) !important; color: #fff !important; border-color: var(--accent, #3b6fe0) !important; }
