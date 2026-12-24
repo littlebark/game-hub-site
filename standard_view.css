@@ -258,3 +258,113 @@ html[data-theme="dark"] #page-library .subtabs{
   background:rgba(255,255,255,.045);
   border-color:rgba(255,255,255,.10);
 }
+
+/* 玩家截图（2026-12-24）：详情页「日历」上方；本地模式把本地截图直接拖进来上传（整个截图区可拖入），
+   线上只读版只展示。传几张显示几张。 */
+#page-library .sec h3.shot-h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#page-library .shot-count{font-size:11px;color:var(--t2);font-weight:400}
+#page-library .shot-drop{margin:2px 0 8px;border:1.5px dashed var(--line);border-radius:10px;padding:12px 14px;text-align:center;background:var(--row);transition:border-color .15s,background .15s}
+#page-library .shot-drop-main{font-size:13px;font-weight:600;color:var(--t1)}
+#page-library .shot-drop-main .m-over{display:none}
+#page-library .shot-drop-sub{font-size:11px;color:var(--t2);margin-top:4px;line-height:1.6}
+#page-library .shot-pick{background:none;border:none;padding:0;margin:0;color:var(--accent);font-size:11px;cursor:pointer;text-decoration:underline;font-family:inherit}
+#page-library .shot-drop.busy{opacity:.55;pointer-events:none}
+#page-library .shot-sec.drop-on{outline:1.5px dashed var(--accent);outline-offset:6px;border-radius:6px}
+#page-library .shot-sec.drop-on .shot-drop{border-color:var(--accent);background:rgba(76,125,255,.09)}
+#page-library .shot-sec.drop-on .shot-drop-main .m-idle{display:none}
+#page-library .shot-sec.drop-on .shot-drop-main .m-over{display:inline}
+#page-library .shot-sec.drop-on .shot-grid{opacity:.6}
+#page-library .shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:4px}
+#page-library .shot-item{position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--row);aspect-ratio:16/9;cursor:zoom-in}
+#page-library .shot-item img{width:100%;height:100%;object-fit:cover;display:block}
+#page-library .shot-del{position:absolute;top:5px;right:5px;z-index:2;width:22px;height:22px;padding:0;border:none;border-radius:50%;background:rgba(0,0,0,.58);color:#fff;font-size:15px;line-height:20px;text-align:center;cursor:pointer;opacity:.78;transition:background .15s,opacity .15s}
+#page-library .shot-item:hover .shot-del,#page-library .shot-del:focus{opacity:1}
+#page-library .shot-del:hover{background:#d93025}
+#page-library .shot-del:disabled{opacity:.4;cursor:default}
+#page-library .shot-empty{font-size:12px;color:var(--t2);padding:10px 12px;border:1px dashed var(--line);border-radius:8px}
+#page-library .shot-hint{font-size:11px;color:var(--t2);margin-top:7px;line-height:1.6}
+.shot-zoom{position:fixed;inset:0;z-index:120;background:rgba(10,16,30,.86);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+.shot-zoom img{max-width:96vw;max-height:94vh;border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.55)}
+@media(max-width:760px){#page-library .shot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 玩家评论（2026-12-24，最小可用版）：详情页「玩家回忆」下方；阅读/编辑走全屏层 */
+#page-library .sec h3.review-h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#page-library .review-write-btn{margin-left:auto;background:var(--accent);color:#fff;border:none;border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;line-height:1.4;font-family:inherit}
+#page-library .review-write-btn:hover{filter:brightness(1.06)}
+#page-library .review-hint{font-size:11px;color:var(--text-2);margin:-4px 0 8px}
+#page-library .review-card{background:var(--bg-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;margin-bottom:8px;cursor:pointer;transition:.15s}
+#page-library .review-card:hover{border-color:var(--accent);box-shadow:0 3px 12px rgba(23,43,77,.08)}
+#page-library .review-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:5px}
+#page-library .review-title{font-size:13.5px;color:var(--text-0)}
+#page-library .review-untitled{color:var(--text-2);font-weight:400}
+#page-library .review-meta{display:inline-flex;align-items:center;gap:7px;font-size:11px;color:var(--text-2);flex-wrap:wrap}
+#page-library .review-rating{color:#b07a00;font-weight:600}
+#page-library .review-badge{font-size:10px;border-radius:9px;padding:1px 7px;background:var(--bg-3);color:var(--text-1)}
+#page-library .review-badge.draft{background:#fdf0e3;color:#a8661a}
+#page-library .review-excerpt{font-size:12px;color:var(--text-1);line-height:1.65}
+#page-library .review-spoiler-note{font-size:12px;color:#a8661a}
+
+/* 评论阅读/编辑全屏层（挂在 body 下，用全局主题变量） */
+.review-layer{position:fixed;inset:0;z-index:100;background:rgba(10,16,30,.66);display:flex;align-items:center;justify-content:center;padding:24px}
+.review-panel{background:var(--card);color:var(--text-0);width:min(900px,100%);max-height:calc(100vh - 48px);border-radius:14px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.35)}
+.review-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex:0 0 auto}
+.review-head-title{display:flex;align-items:baseline;gap:9px;min-width:0}
+.review-game{font-size:14px;font-weight:600;color:var(--text-0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.review-head-sub{font-size:12px;color:var(--text-2);flex:0 0 auto}
+.review-x{margin-left:auto;flex:0 0 30px;width:30px;height:30px;border:none;border-radius:50%;background:var(--bg-2);color:var(--text-1);font-size:18px;cursor:pointer;line-height:1}
+.review-x:hover{background:var(--bg-3);color:var(--text-0)}
+.review-body{padding:18px 22px 22px;overflow:auto;flex:1 1 auto}
+.review-title-bar h2{font-size:20px;line-height:1.4;margin-bottom:6px}
+.review-meta-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--text-2);margin-bottom:14px}
+.review-text{font-size:14px;line-height:1.85;color:var(--text-0);white-space:pre-wrap;word-break:break-word}
+.review-img{display:block;margin:8px 0}
+.review-img img{max-width:100%;border-radius:8px;border:1px solid var(--border);cursor:zoom-in;display:block}
+.review-missing{color:var(--text-3);font-size:12px}
+.review-spoiler-wrap{border:1px dashed var(--border);border-radius:10px;padding:12px 14px;background:var(--bg-2);margin-bottom:10px}
+.review-spoiler-tip{font-size:12px;color:#a8661a;margin-bottom:8px}
+.review-spoiler-wrap.revealed{border-style:solid}
+.review-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}
+.review-actions-spacer{flex:1 1 auto}
+.review-btn{background:var(--bg-2);color:var(--text-0);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer;font-family:inherit}
+.review-btn:hover{background:var(--bg-3)}
+.review-btn:disabled{opacity:.55;cursor:default}
+.review-btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.review-btn.primary:hover{filter:brightness(1.06);background:var(--accent)}
+.review-btn.danger{color:var(--danger);border-color:rgba(229,72,77,.4)}
+.review-form{display:flex;flex-direction:column;gap:12px}
+.review-field{display:flex;flex-direction:column;gap:5px}
+.review-label{font-size:12px;color:var(--text-1)}
+.review-input,.review-textarea{width:100%;background:var(--bg-2);color:var(--text-0);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13.5px;font-family:inherit;line-height:1.6;outline:none}
+.review-input:focus,.review-textarea:focus{border-color:var(--accent);background:var(--card)}
+.review-textarea{resize:vertical;min-height:180px}
+.review-row{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.review-row .rc-rating{width:180px;flex:0 0 auto}
+.review-check{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-1);padding:8px 0;cursor:pointer}
+.review-shot-list{display:flex;gap:8px;flex-wrap:wrap}
+.review-pick-shot{padding:0;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--bg-2);cursor:pointer;width:96px;aspect-ratio:16/9;flex:0 0 auto}
+.review-pick-shot img{width:100%;height:100%;object-fit:cover;display:block}
+.review-pick-shot:hover{border-color:var(--accent);box-shadow:0 0 0 2px rgba(59,111,224,.2)}
+.review-no-shots{font-size:12px;color:var(--text-2);line-height:1.6}
+.review-preview{background:var(--bg-2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;min-height:48px}
+.review-preview .review-text{font-size:13px}
+.review-preview .review-img img{max-height:220px;width:auto}
+.review-err{font-size:12px;color:var(--danger)}
+.review-err:empty{display:none}
+.review-upload-tip{font-size:11px;color:var(--text-2);line-height:1.6;margin-top:5px}
+.review-upload-tip:empty{display:none}
+.review-drop{margin-top:2px;border:1.5px dashed var(--border);border-radius:10px;padding:12px 14px;text-align:center;background:var(--bg-2);transition:border-color .15s,background .15s}
+.review-drop-main{font-size:13px;font-weight:600;color:var(--text-0)}
+.review-drop-main .m-over{display:none}
+.review-drop-sub{font-size:11px;color:var(--text-2);margin-top:4px;line-height:1.6}
+.review-drop.busy{opacity:.55;pointer-events:none}
+.review-upload-field.drop-on .review-drop{border-color:var(--accent);background:rgba(76,125,255,.09)}
+.review-upload-field.drop-on .review-drop-main .m-idle{display:none}
+.review-upload-field.drop-on .review-drop-main .m-over{display:inline}
+.review-pick{background:none;border:none;padding:0;color:var(--accent);font-size:11px;cursor:pointer;text-decoration:underline;font-family:inherit}
+.review-empty-text{font-size:13px;color:var(--text-2);padding:4px 0 6px}
+@media(max-width:760px){
+  .review-layer{padding:0}
+  .review-panel{width:100%;height:100%;max-height:100vh;border-radius:0}
+  .review-body{padding:14px 14px 20px}
+  #page-library .shot-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+}

@@ -1919,18 +1919,7 @@
         })() +
         phoneToggleHtml(game) +
         customMarkHtml(game) +
-        (function () {
-          // 实机存档实拍（DS 卡带特例，2026-10-24）：数据自带 extra.proofImages 才显示
-          var imgs = [];
-          (game.platforms || []).forEach(function (p) {
-            if (p.extra && Array.isArray(p.extra.proofImages)) imgs = imgs.concat(p.extra.proofImages);
-          });
-          if (!imgs.length) return '';
-          return '<div class="section-title">实机存档实拍</div>' +
-            '<div class="proof-grid">' + imgs.map(function (src) {
-              return '<img class="proof-img" src="' + esc(src) + '" loading="lazy" alt="实机存档实拍（点开看大图）">';
-            }).join('') + '</div>';
-        })() +
+        // 2026-12-24：DS 存档实拍已迁移到 user_screenshot（详情页截图区），这里不再读 extra.proofImages
         '<div class="section-title">' + esc(gameSourceLabel(game) || '平台') + ' 原始数据（按该平台自己的字段展示）</div>' +
         pcards +
         // 游玩日历排在成就列表之前（2026-11-13 用户定）：PC 成就动辄几十个格子，
@@ -1962,10 +1951,6 @@
     localizeIcons(mask, game);
     lazyLoadRaDetail(mask, game);
     bindAchLightbox(mask);
-    // 实机存档实拍：点开大图（复用成就灯箱）
-    [].forEach.call(mask.querySelectorAll('.proof-img'), function (img) {
-      img.addEventListener('click', function () { openLightbox(img.src, '实机存档实拍'); });
-    });
   }
 
   /**
@@ -3429,7 +3414,7 @@
       return '<div class="db-hb-card' + (pt ? ' pt' : '') + (it.active ? ' is-current' : '') +
         '" data-i="' + i + '" data-kind="' + (pt ? 'portrait' : 'banner') + '" title="' + esc(it.name || '') + '">' +
         '<img src="' + esc(it.thumb || it.url) + '" alt="">' +
-        '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : 'Steam') +
+        '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : (it.source === 'epic' ? 'Epic' : 'Steam')) +
         (it.width && it.height ? ' · ' + it.width + '×' + it.height : '') + '</span>' +
         (it.name ? '<span class="db-hb-name">' + esc(it.name) + '</span>' : '') +
         '</div>';
@@ -3553,7 +3538,7 @@
     if (!g) return;
     var kind = it.kind === 'portrait' ? 'portrait' : 'banner';
     var kindName = kind === 'portrait' ? '竖版封面' : '横幅';
-    var srcName = it.source === 'sgdb' ? 'SteamGridDB' : 'Steam';
+    var srcName = it.source === 'sgdb' ? 'SteamGridDB' : (it.source === 'epic' ? 'Epic' : 'Steam');
     hint.textContent = '正在下载并应用' + kindName + '…';
     if (el) el.classList.add('active');
     fetch('/api/library/banner', {
@@ -3917,7 +3902,109 @@
     }).format(d);
   }
 
+  /* ============================ 每周自动备份（2026-12-24） ============================ */
+  function backupSize(n) {
+    n = Number(n) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return Math.round(n / 1024) + ' KB';
+    return n + ' B';
+  }
+  function backupTime(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(d);
+  }
+  function renderBackupPanel() {
+    var el = document.getElementById('maint-backup');
+    if (!el) return;
+    if (window.GH_STATIC) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="maint-backup-card"><div class="maint-loading">正在读取备份状态…</div></div>';
+    fetch('/api/backup/status')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) { renderBackupData(d); })
+      .catch(function (e) {
+        el.innerHTML = '<div class="maint-backup-card"><div class="maint-empty">读取备份设置失败：' + esc(e.message) + '</div></div>';
+      });
+  }
+  function renderBackupData(d) {
+    var el = document.getElementById('maint-backup');
+    if (!el) return;
+    if (!d || !d.ok) {
+      el.innerHTML = '<div class="maint-backup-card"><div class="maint-empty">读取备份设置失败</div></div>';
+      return;
+    }
+    var backups = d.backups || [];
+    var listHtml = backups.length
+      ? '<div class="mb-files">' + backups.slice().reverse().map(function (b) {
+          return '<div class="mb-file"><span>' + esc(b.name) + '</span><span>' + backupSize(b.size) + '</span></div>';
+        }).join('') + '</div>'
+      : '';
+    var status;
+    if (!d.configured) {
+      status = '还没有设置备份目录（备份会存到该目录，每周一次，最多保留 ' + (d.keep || 3) + ' 份）';
+    } else if (d.lastOkAt) {
+      status = '上次备份：' + backupTime(d.lastOkAt) + ' · ' + esc(String(d.lastFile || '').split(/[\\/]/).pop()) +
+        (d.due ? ' · 已到每周周期，下次检查会自动备份' : ' · 下次自动备份约 ' + backupTime(d.dueAt));
+    } else {
+      status = '已设置目录，还没有备份过 · 点「立即备份」马上做一份，之后每周自动备份';
+    }
+    el.innerHTML =
+      '<div class="maint-backup-card">' +
+        '<div class="mb-title">数据库自动备份 <span class="mb-sub">每周一次 · 最多保留 ' + (d.keep || 3) + ' 份（超出自动删最旧的）</span></div>' +
+        '<div class="mb-row">' +
+          '<input id="mb-dir" class="mb-input" type="text" placeholder="例如 Y:\\game_hub_backups（本机完整路径）" value="' + esc(d.dir || '') + '">' +
+          '<button id="mb-save" class="src-btn" type="button">保存路径</button>' +
+          '<button id="mb-run" class="src-btn" type="button">立即备份</button>' +
+        '</div>' +
+        '<div class="mb-status" id="mb-status">' + status + '</div>' +
+        (d.lastError ? '<div class="mb-error">上次失败：' + esc(d.lastError) + '</div>' : '') +
+        listHtml +
+      '</div>';
+    var saveBtn = document.getElementById('mb-save');
+    var runBtn = document.getElementById('mb-run');
+    var input = document.getElementById('mb-dir');
+    var stEl = document.getElementById('mb-status');
+    if (saveBtn) saveBtn.onclick = function () {
+      var dir = String((input && input.value) || '').trim();
+      stEl.textContent = '正在保存路径…';
+      saveBtn.disabled = true;
+      fetch('/api/backup/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dir: dir }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        saveBtn.disabled = false;
+        if (!j || !j.ok) { stEl.textContent = '保存失败：' + ((j && j.error) || '未知错误'); return; }
+        renderBackupData(j);
+      }).catch(function (e) {
+        saveBtn.disabled = false;
+        stEl.textContent = '保存失败：' + e.message;
+      });
+    };
+    if (runBtn) runBtn.onclick = function () {
+      runBtn.disabled = true;
+      stEl.textContent = '正在备份（VACUUM INTO）…';
+      fetch('/api/backup/run', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
+        runBtn.disabled = false;
+        if (!j || !j.ok) { stEl.textContent = '备份失败：' + ((j && j.error) || '未知错误'); return; }
+        renderBackupPanel();
+        setTimeout(function () {
+          var s = document.getElementById('mb-status');
+          if (s) s.textContent = '✓ 备份完成：' + (j.name || '') + '（' + backupSize(j.bytes) + '，当前保留 ' + j.kept + ' 份' +
+            (j.pruned && j.pruned.length ? '，已删旧份 ' + j.pruned.length + ' 个' : '') + '）';
+        }, 80);
+      }).catch(function (e) {
+        runBtn.disabled = false;
+        stEl.textContent = '备份失败：' + e.message;
+      });
+    };
+  }
+
   function renderMaintenance() {
+    renderBackupPanel();
     var el = document.getElementById('maint-content');
     if (!el) return;
     el.innerHTML = '<div class="maint-loading">正在读取导入记录…</div>';

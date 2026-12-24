@@ -36,6 +36,13 @@ window.StdLibrary =
   function srcOf(g){return (g.sources&&g.sources[0])||{}}
   // 人工层主键：与后端 setMark 约定完全一致 = sources[0].platform:externalId（防空）
   function markKeyOf(g){var s=srcOf(g);return (s.platform||'')+':'+(s.externalId||'')}
+  // 点击卡片/列表/横幅时按 id 现查 ALL：reloadShots 会原位换成新对象数组，
+  // 若沿用渲染时闭包里捕获的旧对象，就会看不到刚上传/删除后的最新截图等字段。
+  function freshGame(g){
+    var id=g&&g.id;if(!id)return g;
+    for(var i=0;i<ALL.length;i++)if(ALL[i]&&ALL[i].id===id)return ALL[i];
+    return g;
+  }
   // 人工层覆盖：手改永远赢。status==='finished' 覆盖通关（优先于官方 beaten/mastered）；
   // category/hidden 有值则覆盖全部 source。切回清空时这里不动 g.clearStatus，显示自然回落到官方值。
   function applyManual(){
@@ -256,7 +263,7 @@ window.StdLibrary =
       '<div class="hero-label">最近游玩</div>'+
       '<div class="hero-title">'+esc(best.title)+(best.nameZh?' <span style="color:var(--t2);font-size:15px;font-weight:400">'+esc(best.nameZh)+'</span>':'')+'</div>'+
       '<div class="hero-meta">'+meta+'</div></div></div>';
-    el.onclick=function(){openDlg(best)};
+    el.onclick=function(){openDlg(freshGame(best))};
   }
 
   function renderStats(list){
@@ -348,7 +355,7 @@ window.StdLibrary =
         '<div class="gdate">'+esc(fmtDate(s.lastPlayedAt))+'</div>'+achBox(s,g)+'</div>';
     }).join('');
     [].forEach.call(_all('.row'),function(r){
-      r.onclick=function(){openDlg(list[Number(r.getAttribute('data-i'))])};
+      r.onclick=function(){openDlg(freshGame(list[Number(r.getAttribute('data-i'))]))};
     });
   }
 
@@ -407,7 +414,7 @@ window.StdLibrary =
         prog+'</div></div>';
     }).join('');
     [].forEach.call(_all('.card'),function(r){
-      r.onclick=function(){openDlg(list[Number(r.getAttribute('data-i'))])};
+      r.onclick=function(){openDlg(freshGame(list[Number(r.getAttribute('data-i'))]))};
     });
   }
   function grpOfPC(g){return groupOf(g)==='pc'}
@@ -483,14 +490,9 @@ window.StdLibrary =
   };
   function extraHtml(s){
     var ex=s.extra||{};
-    // 通用识别：图片证据 + 说明，不看平台名。
-    var proofs=Array.isArray(ex.proofImages)?ex.proofImages.filter(function(p){return typeof p==='string'&&p}):[];
+    // 2026-12-24：DS 存档实拍已迁移到 user_screenshot（详情页「截图」区），不再读 extra.proofImages。
     var h='';
     if(ex.estimationNote)h+='<div class="proof-note">'+esc(ex.estimationNote)+'</div>';
-    if(proofs.length){
-      h+='<div class="proofs">'+proofs.map(function(p){
-        return '<img src="'+esc(p)+'" alt="存档实拍" loading="lazy" title="点击放大">'}).join('')+'</div>';
-    }
     // 白名单字段：有值才显示，用中文名。
     var keys=Object.keys(EXTRA_WHITELIST).filter(function(k){
       var v=ex[k];return v!==null&&v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)});
@@ -511,6 +513,349 @@ window.StdLibrary =
     return '<div class="desc-box"><div class="dk">简介</div>'+
       '<div class="dt'+(long?' clamp':'')+'" id="desctxt">'+esc(d)+'</div>'+
       (long?'<button class="desc-toggle" id="desctoggle">展开全文 ▾</button>':'')+'</div>';
+  }
+  // 截图大图浮层（点击缩略图打开，点任意处关闭）
+  var _shotZoom=null;
+  var _shotFlash='';   // 上传结果提示：重拉数据重开详情时带过去，否则提示会被重绘冲掉
+  function dragHasFiles(e){
+    var dt=e&&e.dataTransfer;if(!dt||!dt.types)return false;
+    for(var i=0;i<dt.types.length;i++){if(dt.types[i]==='Files')return true}
+    return false;
+  }
+  function showShotZoom(src){
+    if(!src)return;
+    if(_shotZoom&&_shotZoom.parentNode)_shotZoom.parentNode.removeChild(_shotZoom);
+    var ov=document.createElement('div');ov.className='shot-zoom';
+    ov.innerHTML='<img src="'+esc(src)+'" alt="截图">';
+    ov.addEventListener('click',function(){if(ov.parentNode)ov.parentNode.removeChild(ov);_shotZoom=null;});
+    document.body.appendChild(ov);_shotZoom=ov;
+  }
+  // 截图上传完成后重拉标准数据，原位替换数组引用并重开当前详情（线上只读版不会调用）
+  function reloadShots(id){
+    if(typeof fetch!=='function')return;
+    fetch('/api/standard').then(function(r){return r.json();}).then(function(j){
+      var arr=(j&&j.games)||(Array.isArray(j)?j:null);
+      if(!arr)return;
+      if(Array.isArray(window.GAME_DATA_STANDARD)){
+        window.GAME_DATA_STANDARD.length=0;
+        Array.prototype.push.apply(window.GAME_DATA_STANDARD,arr);
+        ALL=window.GAME_DATA_STANDARD;
+      }else{
+        window.GAME_DATA_STANDARD=arr;ALL=arr;
+      }
+      var ng=ALL.filter(function(x){return x.id===id})[0];
+      var mask=_id('mask'),st=mask?mask.scrollTop:0;
+      if(ng)openDlg(ng);
+      if(mask)mask.scrollTop=st;
+    }).catch(function(){});
+  }
+  // ---------- 玩家评论（2026-12-24，最小可用版） ----------
+  var _reviewFlash='';   // 评论保存/删除后的提示，重开详情时带过去
+  var _reviewLayer=null;
+  function closeReviewLayer(){
+    if(_reviewLayer&&_reviewLayer.parentNode)_reviewLayer.parentNode.removeChild(_reviewLayer);
+    _reviewLayer=null;
+  }
+  function ratingHtml(r){
+    return (r&&r.rating!=null)?'<span class="review-rating" title="评分（10 分制）">★ '+esc(r.rating)+'</span>':'';
+  }
+  function reviewExcerpt(body){
+    var s=String(body||'').replace(/!\[[^\]]*\]\((?:rv|shot|up):[^)]*\)/g,'').replace(/\s+/g,' ').trim();
+    return s.length>110?s.slice(0,110)+'…':s;
+  }
+  // 评论图片查找器：rv=评论专用副本（review.images），shot=玩家回忆候选，up=编辑器暂存上传
+  function reviewImgLookup(shots,images,pending){
+    var maps={rv:{},shot:{},up:{}};
+    (shots||[]).forEach(function(sh){if(sh&&sh.id!=null)maps.shot[String(sh.id)]=sh});
+    (images||[]).forEach(function(im){if(im&&im.id!=null)maps.rv[String(im.id)]=im});
+    if(pending)Object.keys(pending).forEach(function(k){maps.up[k]=pending[k]});
+    return function(kind,id){var m=maps[kind];return m?m[String(id)]:null};
+  }
+  // 评论正文渲染：纯文本转义保留换行 + ![说明](rv|shot|up:<id>) 还原为图片
+  function renderReviewBody(body,lookup){
+    var text=String(body||''),re=/!\[([^\]]*)\]\((rv|shot|up):([^)]+)\)/g,m,last=0,out='';
+    while((m=re.exec(text))){
+      out+=esc(text.slice(last,m.index));
+      var img=lookup(m[2],m[3]);
+      if(img)out+='<span class="review-img"><img src="'+esc(img.thumb||img.url)+'" data-full="'+esc(img.url||img.thumb)+'" alt="'+esc(m[1]||'图片')+'" title="点击放大"></span>';
+      else out+='<span class="review-missing">[图片已删除]</span>';
+      last=re.lastIndex;
+    }
+    out+=esc(text.slice(last));
+    return '<div class="review-text">'+out+'</div>';
+  }
+  function bindReviewImgs(scope){
+    [].forEach.call(scope.querySelectorAll('.review-img img'),function(im){
+      im.onclick=function(){showShotZoom(im.getAttribute('data-full')||im.src)};
+    });
+  }
+  function renderReviewView(g,r){
+    var title=r.title?esc(r.title):'<span class="review-untitled">（无标题）</span>';
+    var lookup=reviewImgLookup(g.screenshots,r.images||[],null);
+    var hasBody=!!String(r.body_md||'').trim();
+    var bodyHtml=renderReviewBody(r.body_md||'',lookup);
+    var html='<div class="review-view"><div class="review-title-bar"><h2>'+title+'</h2>'+
+      '<div class="review-meta-row">'+ratingHtml(r)+(r.status==='draft'?'<span class="review-badge draft">草稿</span>':'')+
+      '<span class="review-date">'+esc(fmtDate(r.publishedAt||r.updatedAt||r.createdAt))+'</span></div></div>';
+    if(!hasBody){
+      html+='<div class="review-empty-text">'+(r.rating!=null?'（只打了分，没有正文）':'（没有正文）')+'</div>';
+    }else if(r.spoiler){
+      html+='<div class="review-spoiler-wrap" id="review-spoiler-wrap"><div class="review-spoiler-tip">这篇评论含剧透</div>'+
+        '<button type="button" class="review-btn" id="review-spoiler-show">显示剧透内容</button>'+
+        '<div class="review-spoiler-body" id="review-spoiler-body" style="display:none">'+bodyHtml+'</div></div>';
+    }else{
+      html+=bodyHtml;
+    }
+    html+='<div class="review-actions">'+(READONLY?'':'<button type="button" class="review-btn" id="review-edit-btn">编辑</button>')+
+      '<button type="button" class="review-btn" id="review-close-btn">关闭</button></div></div>';
+    return html;
+  }
+  function renderReviewEdit(g,r,pending){
+    var rev=r||{title:'',body_md:'',rating:null,spoiler:false,images:[]};
+    var shots=((g&&g.screenshots)||[]).filter(function(x){return x&&(x.url||x.thumb)});
+    var thumbs=shots.length?shots.map(function(sh){
+      return '<button type="button" class="review-pick-shot" data-sid="'+esc(sh.id)+'" title="点击复制一份到评论"><img src="'+esc(sh.thumb||sh.url)+'" alt=""></button>';
+    }).join(''):'<span class="review-no-shots">还没有玩家回忆图片，可直接在下方「评论专用图」拖拽上传。</span>';
+    var lookup=reviewImgLookup(g.screenshots,rev.images||[],pending);
+    return '<div class="review-form">'+
+      '<label class="review-field"><span class="review-label">标题（可选）</span>'+
+        '<input type="text" id="rv-title" class="review-input" maxlength="200" placeholder="给这段回忆起个标题" value="'+esc(rev.title||'')+'"></label>'+
+      '<div class="review-row">'+
+        '<label class="review-field rc-rating"><span class="review-label">评分（可选，0–10）</span>'+
+          '<input type="number" id="rv-rating" class="review-input" min="0" max="10" step="0.5" placeholder="如 8.5" value="'+esc(rev.rating!=null?rev.rating:'')+'"></label>'+
+        '<label class="review-check"><input type="checkbox" id="rv-spoiler"'+(rev.spoiler?' checked':'')+'> 含剧透</label>'+
+      '</div>'+
+      '<div class="review-field"><span class="review-label">正文（可只打分不写正文；三样都不填不能提交）</span>'+
+        '<textarea id="rv-body" class="review-textarea" rows="12" placeholder="写下你的回忆或评价……&#10;可在下方选择玩家回忆图片或上传评论专用图插入正文">'+esc(rev.body_md||'')+'</textarea></label>'+
+      '<div class="review-field"><span class="review-label">从玩家回忆选图（点击复制一份到评论，不改动玩家回忆）</span>'+
+        '<div class="review-shot-list" id="rv-shots">'+thumbs+'</div></div>'+
+      '<div class="review-field review-upload-field" id="rv-upload-field"><span class="review-label">评论专用图（直接上传，不会进玩家回忆）</span>'+
+        '<div class="review-drop" id="rv-drop">'+
+          '<div class="review-drop-main"><span class="m-idle">把图片拖到这里上传</span><span class="m-over">松开即可上传</span></div>'+
+          '<div class="review-drop-sub">可一次拖多张 · 支持 jpg / png / webp · '+
+            '<button type="button" class="review-pick" id="rv-upload-btn">或点击选择文件</button></div>'+
+        '</div>'+
+        '<input type="file" id="rv-upload-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none">'+
+        '<div class="review-upload-tip" id="rv-upload-tip"></div>'+
+      '</div>'+
+      '<div class="review-field"><span class="review-label">预览</span>'+
+        '<div class="review-preview" id="rv-preview">'+renderReviewBody(rev.body_md||'',lookup)+'</div></div>'+
+      '<div class="review-err" id="rv-err"></div>'+
+      '<div class="review-actions review-actions-edit">'+
+        (rev.id?'<button type="button" class="review-btn danger" id="rv-delete-btn">删除</button>':'')+
+        '<span class="review-actions-spacer"></span>'+
+        '<button type="button" class="review-btn" id="rv-close-btn">'+(rev.id?'取消':'关闭')+'</button>'+
+        '<button type="button" class="review-btn" id="rv-draft-btn">存草稿</button>'+
+        '<button type="button" class="review-btn primary" id="rv-publish-btn">发布</button>'+
+      '</div></div>';
+  }
+  // 评论阅读 / 编辑全屏层（挂在 body 下，z-index 高于详情弹窗；关闭时若有未保存修改会确认）
+  function openReviewLayer(g,review,mode){
+    closeReviewLayer();
+    var layer=document.createElement('div');
+    layer.className='review-layer';layer.id='review-layer';
+    layer.innerHTML='<div class="review-panel"><div class="review-head"><div class="review-head-title">'+
+      '<span class="review-game">'+esc(g.title)+(g.nameZh?' · '+esc(g.nameZh):'')+'</span>'+
+      '<span class="review-head-sub">玩家评论</span></div>'+
+      '<button type="button" class="review-x" id="review-x" aria-label="关闭">×</button></div>'+
+      '<div class="review-body" id="review-body"></div></div>';
+    document.body.appendChild(layer);_reviewLayer=layer;
+    var bodyEl=layer.querySelector('#review-body');
+    var state={mode:mode,dirty:false};
+    var pending={};   // 编辑器里直接上传的暂存图：key -> 上传接口返回对象
+    layer._state=state;
+    function requestClose(){
+      if(state.mode==='edit'&&state.dirty&&!window.confirm('放弃未保存的修改？'))return;
+      closeReviewLayer();
+    }
+    layer.querySelector('#review-x').onclick=requestClose;
+    layer.addEventListener('mousedown',function(e){if(e.target===layer)requestClose();});
+    // 拖文件到评论层其他位置：阻止浏览器直接打开文件，提示拖到上传框（编辑态）
+    layer.addEventListener('dragover',function(e){if(dragHasFiles(e))e.preventDefault();});
+    layer.addEventListener('drop',function(e){
+      if(!dragHasFiles(e))return;
+      var f=layer.querySelector('#rv-upload-field');
+      if(f&&f.contains(e.target))return;   // 上传字段自己处理
+      e.preventDefault();
+      if(state.mode==='edit'){
+        var t=layer.querySelector('#rv-upload-tip');
+        if(t)t.textContent='请把图片拖到「评论专用图」上传框里。';
+      }
+    });
+    function renderView(rev){
+      state.mode='view';state.dirty=false;
+      bodyEl.innerHTML=renderReviewView(g,rev);
+      bindReviewImgs(bodyEl);
+      var cb=bodyEl.querySelector('#review-close-btn');if(cb)cb.onclick=requestClose;
+      var eb=bodyEl.querySelector('#review-edit-btn');if(eb)eb.onclick=function(){renderEdit(rev)};
+      var sb=bodyEl.querySelector('#review-spoiler-show');
+      if(sb)sb.onclick=function(){
+        var b=bodyEl.querySelector('#review-spoiler-body'),w=bodyEl.querySelector('#review-spoiler-wrap');
+        if(b)b.style.display='block';if(w)w.classList.add('revealed');sb.style.display='none';
+        bindReviewImgs(bodyEl);
+      };
+    }
+    function renderEdit(rev){
+      state.mode='edit';state.dirty=false;
+      bodyEl.innerHTML=renderReviewEdit(g,rev,pending);
+      var ta=bodyEl.querySelector('#rv-body'),pv=bodyEl.querySelector('#rv-preview');
+      var errEl=bodyEl.querySelector('#rv-err');
+      var tipEl=bodyEl.querySelector('#rv-upload-tip');
+      function markDirty(){state.dirty=true}
+      function lookup(){return reviewImgLookup(g.screenshots,(rev&&rev.images)||[],pending)}
+      function refreshPreview(){
+        if(!pv)return;
+        pv.innerHTML=renderReviewBody(ta?ta.value:'',lookup());
+        bindReviewImgs(pv);
+      }
+      function insertToken(token){
+        if(!ta)return;
+        var s=ta.selectionStart!=null?ta.selectionStart:ta.value.length;
+        var e=ta.selectionEnd!=null?ta.selectionEnd:s;
+        var v=ta.value,before=v.slice(0,s),after=v.slice(e),ins=token;
+        if(before&&!/\n$/.test(before))ins='\n'+ins;
+        if(after&&!/^\n/.test(after))ins=ins+'\n';
+        ta.value=before+ins+after;
+        var pos=(before+ins).length;
+        ta.focus();try{ta.setSelectionRange(pos,pos)}catch(err){}
+        markDirty();refreshPreview();
+      }
+      ['rv-title','rv-rating','rv-spoiler'].forEach(function(id){
+        var el=bodyEl.querySelector('#'+id);
+        if(el){el.addEventListener('input',markDirty);el.addEventListener('change',markDirty);}
+      });
+      if(ta){
+        ta.addEventListener('input',function(){markDirty();refreshPreview();});
+        [].forEach.call(bodyEl.querySelectorAll('.review-pick-shot'),function(b){
+          b.onclick=function(){insertToken('![回忆](shot:'+b.getAttribute('data-sid')+')')};
+        });
+      }
+      // 直接上传评论专用图：拖拽或点选；逐张 POST /api/reviews/upload?key=，返回后加入 pending 并插入 up:<key>
+      var upField=bodyEl.querySelector('#rv-upload-field'),upDrop=bodyEl.querySelector('#rv-drop'),
+          upBtn=bodyEl.querySelector('#rv-upload-btn'),upInput=bodyEl.querySelector('#rv-upload-input');
+      var upBusy=false;
+      function upSupported(f){
+        var t=(f.type||'').toLowerCase(),n=(f.name||'').toLowerCase();
+        if(t==='image/jpeg'||t==='image/jpg'||t==='image/png'||t==='image/webp')return true;
+        if(!t||t==='application/octet-stream')return /\.(jpe?g|png|webp)$/.test(n);
+        return false;
+      }
+      function uploadFiles(fileList){
+        var all=Array.prototype.slice.call(fileList||[]);
+        if(!all.length)return;
+        if(upBusy){if(tipEl)tipEl.textContent='正在上传上一批，请稍候…';return;}
+        var files=[],bad=0;
+        all.forEach(function(f){if(upSupported(f))files.push(f);else bad++;});
+        if(!files.length){
+          if(tipEl)tipEl.textContent='没有可上传的图片：只支持 jpg / png / webp'+(bad?'（已忽略 '+bad+' 个非图片文件）':'')+'。';
+          return;
+        }
+        upBusy=true;
+        if(upDrop)upDrop.classList.add('busy');
+        var i=0,done=0,added=0,fails=[];
+        if(tipEl)tipEl.textContent='正在上传 0/'+files.length+' …';
+        function next(){
+          if(i>=files.length){
+            upBusy=false;
+            if(upDrop)upDrop.classList.remove('busy');
+            if(upInput)upInput.value='';
+            if(tipEl)tipEl.textContent='已上传 '+added+' 张评论专用图'+(bad?'（已忽略 '+bad+' 个非图片文件）':'')+
+              (fails.length?'，失败 '+fails.length+' 张：'+fails.join('；'):'')+'。';
+            return;
+          }
+          var f=files[i];i++;
+          fetch('/api/reviews/upload?key='+encodeURIComponent(g.id),{
+            method:'POST',headers:{'Content-Type':f.type||'image/jpeg'},body:f
+          }).then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+            .then(function(j){
+              if(!j||!j.ok)throw new Error((j&&j.error)||'上传失败');
+              pending[j.key]={key:j.key,file:j.file,thumb:j.thumb,url:j.file,sha256:j.sha256,width:j.width,height:j.height,bytes:j.bytes};
+              added++;
+              insertToken('![图片](up:'+j.key+')');
+            }).catch(function(err){fails.push((f.name||'图片')+'：'+((err&&err.message)||err));})
+            .then(function(){done++;if(tipEl)tipEl.textContent='正在上传 '+done+'/'+files.length+' …';next();});
+        }
+        next();
+      }
+      if(upBtn&&upInput){
+        upBtn.onclick=function(){if(!upBusy)upInput.click()};
+        upInput.onchange=function(){uploadFiles(upInput.files)};
+      }
+      // 拖拽目标 = 整个「评论专用图」字段（上传框 + 标题），拖到哪都算
+      if(upField){
+        var endUpOver=function(){upField.classList.remove('drop-on')};
+        upField.addEventListener('dragenter',function(e){
+          if(!dragHasFiles(e))return;
+          e.preventDefault();e.stopPropagation();upField.classList.add('drop-on');
+        });
+        upField.addEventListener('dragover',function(e){
+          if(!dragHasFiles(e))return;
+          e.preventDefault();e.stopPropagation();
+          try{e.dataTransfer.dropEffect='copy';}catch(err){}
+          upField.classList.add('drop-on');
+        });
+        upField.addEventListener('dragleave',function(e){
+          if(!dragHasFiles(e))return;
+          var to=e.relatedTarget;
+          if(!to||!upField.contains(to))endUpOver();
+        });
+        upField.addEventListener('drop',function(e){
+          if(!dragHasFiles(e))return;
+          e.preventDefault();e.stopPropagation();endUpOver();
+          uploadFiles(e.dataTransfer.files);
+        });
+      }
+      var cb=bodyEl.querySelector('#rv-close-btn');if(cb)cb.onclick=requestClose;
+      function collect(){
+        var t=bodyEl.querySelector('#rv-title'),ra=bodyEl.querySelector('#rv-rating'),sp=bodyEl.querySelector('#rv-spoiler'),bd=bodyEl.querySelector('#rv-body');
+        var ups=Object.keys(pending).map(function(k){
+          var p=pending[k];
+          return {key:p.key,file:p.file,thumb:p.thumb,sha256:p.sha256,width:p.width,height:p.height,bytes:p.bytes};
+        });
+        return {key:g.id,id:rev&&rev.id?rev.id:undefined,title:t?t.value:'',
+          rating:ra&&String(ra.value).trim()!==''?ra.value:null,
+          spoiler:!!(sp&&sp.checked),body:bd?bd.value:'',uploads:ups};
+      }
+      function save(status,btn){
+        var data=collect();data.status=status;
+        var tt=String(data.title||'').trim(),bb=String(data.body||'').trim();
+        if(!tt&&!bb&&(data.rating===null||data.rating==='')){if(errEl)errEl.textContent='至少写点内容或打个分（只打分不写正文也可以）';return;}
+        if(errEl)errEl.textContent='';
+        if(btn)btn.disabled=true;
+        fetch('/api/reviews',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+          .then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+          .then(function(j){
+            if(!j||!j.ok)throw new Error((j&&j.error)||'保存失败');
+            state.dirty=false;closeReviewLayer();
+            _reviewFlash=status==='draft'?'已保存草稿':'评论已发布';
+            reloadShots(g.id);
+          })
+          .catch(function(err){
+            if(btn)btn.disabled=false;
+            if(errEl)errEl.textContent='保存失败：'+((err&&err.message)||err);
+          });
+      }
+      var db=bodyEl.querySelector('#rv-draft-btn');if(db)db.onclick=function(){save('draft',db)};
+      var pb=bodyEl.querySelector('#rv-publish-btn');if(pb)pb.onclick=function(){save('published',pb)};
+      var delb=bodyEl.querySelector('#rv-delete-btn');
+      if(delb)delb.onclick=function(){
+        if(!window.confirm('删除这篇评论？删除后不可恢复。'))return;
+        delb.disabled=true;
+        fetch('/api/reviews/'+rev.id,{method:'DELETE'})
+          .then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+          .then(function(j){
+            if(!j||!j.ok)throw new Error((j&&j.error)||'删除失败');
+            state.dirty=false;closeReviewLayer();
+            _reviewFlash='已删除评论';
+            reloadShots(g.id);
+          })
+          .catch(function(err){
+            delb.disabled=false;
+            if(errEl)errEl.textContent='删除失败：'+((err&&err.message)||err);
+          });
+      };
+    }
+    if(mode==='edit')renderEdit(review);else renderView(review);
   }
   function openDlg(g){
     var s=srcOf(g),a=s.achievements||{},full=hasAch(s)&&a.total>0&&a.unlocked===a.total;
@@ -542,27 +887,179 @@ window.StdLibrary =
         return '<div class="cell'+(editable?' act':'')+'"'+(editable?' data-act="'+c[2]+'" title="点击切换"':'')+'>'+
           '<div class="k">'+c[0]+'</div><div class="v">'+esc(c[1])+'</div></div>'}).join('')+'</div>'+
       descHtml(g)+'</div>';
-    // 详情页顺序（用户 2026-11-16 定）：标准字段 → 平台特有字段 → 日历 → 成就。
+    // 详情页顺序（用户 2026-11-16 定）：标准字段 → 平台特有字段 → 截图 → 日历 → 成就。
     // 逐次会话不展示（启动次数已在标准字段格里）。
     var ex=extraHtml(s);
     if(ex)h+='<div class="sec"><h3>平台特有字段（extra）</h3>'+ex+'</div>';
+    // 玩家截图（2026-12-24）：日历上方；本地模式支持把本地截图直接拖进来（可多张），线上只读版只展示
+    var shots=Array.isArray(g.screenshots)?g.screenshots.filter(function(x){return x&&(x.url||x.thumb)}):[];
+    var shotGrid=shots.length
+      ? '<div class="shot-grid" id="shot-grid">'+shots.map(function(sh){
+          var th=sh.thumb||sh.url;
+          var del=(!READONLY&&sh.id)?'<button type="button" class="shot-del" data-shot-id="'+esc(sh.id)+'" title="删除这张截图" aria-label="删除这张截图">×</button>':'';
+          return '<div class="shot-item"><img src="'+esc(th)+'" data-full="'+esc(sh.url)+'" alt="截图" loading="lazy" title="点击放大">'+del+'</div>';
+        }).join('')+'</div>'
+      : (READONLY?'<div class="shot-empty" id="shot-grid">还没有截图</div>':'');
+    var shotLocal=READONLY?'':
+      '<div class="shot-drop" id="shot-drop">'+
+        '<div class="shot-drop-main"><span class="m-idle">把截图拖到这里上传</span><span class="m-over">松开即可上传</span></div>'+
+        '<div class="shot-drop-sub">可一次拖多张 · 支持 jpg / png / webp · 传几张显示几张 · '+
+          '<button type="button" class="shot-pick" id="shot-pick">或点击选择文件</button></div>'+
+      '</div>'+
+      '<input type="file" id="shot-file-input" accept="image/jpeg,image/png,image/webp" multiple style="display:none">'+
+      '<div class="shot-hint" id="shot-hint">'+esc(_shotFlash||'直接在资源管理器里选好截图拖到上面即可，拖几张传几张，上传后立即生效。')+'</div>';
+    h+='<div class="sec shot-sec" id="shot-sec"><h3 class="shot-h3">玩家回忆'+(shots.length?'<span class="shot-count">'+shots.length+' 张</span>':'')+'</h3>'+
+      shotLocal+shotGrid+
+      '</div>';
+    // 玩家评论（2026-12-24，最小可用版）：放在「玩家回忆」下方、「日历」上方；
+    // 弹窗内只展示摘要+入口，阅读/编辑走全屏层 openReviewLayer（见上）。线上只读版只展示已发布评论。
+    var reviews=Array.isArray(g.reviews)?g.reviews.slice():[];
+    if(READONLY)reviews=reviews.filter(function(r){return r&&r.status==='published'});
+    var reviewCards=reviews.length?reviews.map(function(r){
+      var badge=r.status==='draft'?'<span class="review-badge draft">草稿</span>':'';
+      var ex=reviewExcerpt(r.body_md);
+      var body;
+      if(r.spoiler)body='<div class="review-spoiler-note">含剧透，点开查看</div>';
+      else if(ex)body='<div class="review-excerpt">'+esc(ex)+'</div>';
+      else if(String(r.body_md||'').trim())body='<div class="review-excerpt"><span class="review-untitled">（以图片为主）</span></div>';
+      else body='<div class="review-excerpt"><span class="review-untitled">'+(r.rating!=null?'只打了分':'（没有正文）')+'</span></div>';
+      return '<div class="review-card" data-rid="'+esc(r.id)+'">'+
+        '<div class="review-card-top"><b class="review-title">'+(r.title?esc(r.title):'<span class="review-untitled">（无标题）</span>')+'</b>'+
+        '<span class="review-meta">'+ratingHtml(r)+badge+'<span>'+esc(fmtDate(r.publishedAt||r.updatedAt||r.createdAt))+'</span></span></div>'+
+        body+'</div>';
+    }).join(''):'<div class="shot-empty">还没有评论</div>';
+    h+='<div class="sec review-sec" id="review-sec"><h3 class="review-h3">玩家评论'+
+      (reviews.length?'<span class="shot-count">'+reviews.length+' 篇</span>':'')+
+      (READONLY?'':'<button type="button" class="review-write-btn" id="review-write-btn">＋ 写评论</button>')+'</h3>'+
+      (READONLY?'':'<div class="review-hint" id="review-hint"'+(_reviewFlash?'':' style="display:none"')+'>'+esc(_reviewFlash)+'</div>')+
+      reviewCards+'</div>';
     if(hasCal(s))h+='<div class="sec"><h3>日历（字段存在才渲染）</h3>'+calHtml(s,g.id)+'</div>';
     if(hasAch(s))h+='<div class="sec"><h3>成就（字段存在才渲染）</h3>'+achHtml(s)+'</div>';
     h+='</div>';
     _id('dlg').innerHTML=h;
+    _shotFlash='';
+    _reviewFlash='';
     _id('mask').classList.add('show');
     _id('dlgclose').onclick=closeDlg;
+    // 玩家评论：卡片点击看全文 / 「写评论」打开全屏编辑层（线上只读版无写按钮）
+    [].forEach.call(_all('.review-card'),function(card){
+      card.onclick=function(){
+        var rid=Number(card.getAttribute('data-rid'));
+        var rv=reviews.filter(function(x){return Number(x.id)===rid})[0];
+        if(rv)openReviewLayer(g,rv,'view');
+      };
+    });
+    var rw=_id('review-write-btn');
+    if(rw)rw.onclick=function(){openReviewLayer(g,null,'edit')};
+    // 截图：点击看大图
+    [].forEach.call(_all('.shot-item img'),function(im){
+      im.onclick=function(){ showShotZoom(im.getAttribute('data-full')||im.src); };
+    });
+    // 截图删除（仅本地模式）：缩略图右上角 ×，确认后 DELETE，成功后重拉标准数据并刷新弹窗
+    [].forEach.call(_all('.shot-del'),function(b){
+      b.onclick=function(e){
+        if(e&&e.stopPropagation)e.stopPropagation();
+        if(b.disabled)return;
+        var sid=Number(b.getAttribute('data-shot-id'));
+        if(!sid)return;
+        if(!window.confirm('删除这张截图？删除后不可恢复。'))return;
+        b.disabled=true;
+        fetch('/api/screenshots/'+sid,{method:'DELETE'})
+          .then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+          .then(function(j){
+            if(!j||!j.ok)throw new Error((j&&j.error)||'删除失败');
+            _shotFlash='已删除 1 张截图';
+            reloadShots(g.id);
+          })
+          .catch(function(err){
+            b.disabled=false;
+            var h=_id('shot-hint');if(h)h.textContent='删除失败：'+((err&&err.message)||err);
+          });
+      };
+    });
+    // 截图上传（仅本地模式）：拖拽整个「截图」区域即可上传；「点击选择文件」为备用入口。
+    // 多张逐张 POST；全部完成后重拉标准数据并刷新弹窗（保留滚动位置与结果提示）。
+    (function(){
+      var sec=_id('shot-sec'),drop=_id('shot-drop'),pick=_id('shot-pick'),input=_id('shot-file-input'),hint=_id('shot-hint');
+      if(!sec||!input||READONLY)return;
+      var busy=false;
+      function isSupported(f){
+        var t=(f.type||'').toLowerCase(),n=(f.name||'').toLowerCase();
+        if(t==='image/jpeg'||t==='image/jpg'||t==='image/png'||t==='image/webp')return true;
+        if(!t||t==='application/octet-stream')return /\.(jpe?g|png|webp)$/.test(n);
+        return false;
+      }
+      function upload(fileList){
+        var files=Array.prototype.slice.call(fileList||[]);
+        if(!files.length)return;
+        if(busy){ if(hint)hint.textContent='正在上传上一批，请稍候…'; return; }
+        var ok=[],bad=0;
+        files.forEach(function(f){ if(isSupported(f))ok.push(f); else bad++; });
+        if(!ok.length){
+          if(hint)hint.textContent='没有可上传的图片：只支持 jpg / png / webp'+(bad?'（已忽略 '+bad+' 个非图片文件）':'')+'。';
+          return;
+        }
+        busy=true;
+        if(drop)drop.classList.add('busy');
+        var total=ok.length,done=0,added=0,dup=0,fails=[],i=0;
+        if(hint)hint.textContent='正在上传 0/'+total+' …';
+        function next(){
+          if(i>=total){
+            busy=false;
+            if(drop)drop.classList.remove('busy');
+            input.value='';
+            var msg='上传完成：新增 '+added+' 张'+(dup?'（'+dup+' 张已存在，跳过）':'')+
+              (bad?'（已忽略 '+bad+' 个非图片文件）':'')+
+              (fails.length?'，失败 '+fails.length+' 张：'+fails.join('；'):'');
+            if(hint)hint.textContent=msg;
+            _shotFlash=msg;
+            if(added||dup)reloadShots(g.id);
+            return;
+          }
+          var f=ok[i];i++;
+          fetch('/api/screenshots?key='+encodeURIComponent(g.id),{
+            method:'POST',headers:{'Content-Type':f.type||'image/jpeg'},body:f
+          }).then(function(r){return r.json().catch(function(){return {ok:false,error:'HTTP '+r.status};});})
+            .then(function(j){
+              if(j&&j.ok){ if(j.duplicate)dup++; else added++; }
+              else fails.push((f.name||'图片')+'：'+((j&&j.error)||'上传失败'));
+            }).catch(function(e){ fails.push((f.name||'图片')+'：'+((e&&e.message)||e)); })
+            .then(function(){ done++; if(hint)hint.textContent='正在上传 '+done+'/'+total+' …'; next(); });
+        }
+        next();
+      }
+      if(pick)pick.onclick=function(){ if(!busy)input.click(); };
+      input.onchange=function(){ upload(input.files); };
+      // 拖拽目标 = 整个「截图」区（标题 + 上传框 + 已有截图缩略图），拖到哪都算
+      function endOver(){ sec.classList.remove('drop-on'); }
+      sec.addEventListener('dragenter',function(e){
+        if(!dragHasFiles(e))return;
+        e.preventDefault(); sec.classList.add('drop-on');
+      });
+      sec.addEventListener('dragover',function(e){
+        if(!dragHasFiles(e))return;
+        e.preventDefault(); e.stopPropagation();
+        try{ e.dataTransfer.dropEffect='copy'; }catch(err){}
+        sec.classList.add('drop-on');
+      });
+      sec.addEventListener('dragleave',function(e){
+        if(!dragHasFiles(e))return;
+        var to=e.relatedTarget;
+        if(!to||!sec.contains(to))endOver();
+      });
+      sec.addEventListener('drop',function(e){
+        if(!dragHasFiles(e))return;
+        e.preventDefault(); e.stopPropagation(); endOver();
+        upload(e.dataTransfer.files);
+      });
+    })();
     // 简介展开/收起：只在本弹层内切换，不影响数据
     var dt=_id('desctoggle');
     if(dt)dt.onclick=function(){
       var txt=_id('desctxt'),folded=txt.classList.toggle('clamp');
       dt.textContent=folded?'展开全文 ▾':'收起 ▴';
     };
-    [].forEach.call(_all('.proofs img'),function(im){
-      im.onclick=function(){im.classList.toggle('zoom')};
-    });
-    // 三个标准字段入口：先改内存即时反馈，再写回人工层（fetch 失败不崩，离线 PoC 仍可切换）
-    // 线上只读版：上面已不给三格 act class，这里再判一次 READONLY 双保险，绝不写数据（月历翻月是纯视图，不受影响）
+    // 三个标准字段入口：先改内存即时反馈，再写回人工层（fetch 失败不崩，离线 PoC 仍可切换）    // 线上只读版：上面已不给三格 act class，这里再判一次 READONLY 双保险，绝不写数据（月历翻月是纯视图，不受影响）
     if(!READONLY) [].forEach.call(_all('.cell.act'),function(cell){
       cell.onclick=function(){
         var act=cell.getAttribute('data-act'),cur=ALL.filter(function(x){return x.id===g.id})[0];
@@ -599,7 +1096,30 @@ window.StdLibrary =
   }
   function closeDlg(){_id('mask').classList.remove('show')}
   _id('mask').onclick=function(e){if(e.target.id==='mask')closeDlg()};
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeDlg()});
+  // 拖文件到详情页「截图」区以外的位置：阻止浏览器直接打开文件（本地模式提示拖到截图区）
+  ['dragover','drop'].forEach(function(ev){
+    document.addEventListener(ev,function(e){
+      var mask=_id('mask');
+      if(!mask||!mask.classList.contains('show')||!dragHasFiles(e))return;
+      if(_reviewLayer){ e.preventDefault(); return; }   // 评论层自己处理
+      var sec=_id('shot-sec');
+      if(!READONLY&&sec&&sec.contains(e.target))return;   // 截图区自己处理
+      e.preventDefault();
+      if(ev==='drop'&&!READONLY){
+        var h=_id('shot-hint');if(h)h.textContent='请把截图拖到「玩家回忆」上传框里（拖到截图上也可以）。';
+      }
+    });
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key!=='Escape')return;
+    if(_reviewLayer){
+      var st=_reviewLayer._state;
+      if(st&&st.mode==='edit'&&st.dirty&&!window.confirm('放弃未保存的修改？'))return;
+      closeReviewLayer();
+      return;
+    }
+    closeDlg();
+  });
 
   function render(){renderHero();renderTabs();renderSubtabs();renderSortBar();var l=visible();renderStats(l);
     if(curView==='grid')renderGrid(l);else{_id('list').className='list';renderList(l)} }

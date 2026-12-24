@@ -3168,3 +3168,16 @@ html[data-theme="dark"] .nav-yearbook:hover {
   color: #d4c4ff;
   background: linear-gradient(135deg, rgba(127,91,255,.30), rgba(70,224,255,.14));
 }
+
+/* 维护页：每周自动备份卡片（2026-12-24） */
+.maint-backup-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+.mb-title { font-size: 14px; font-weight: 600; color: var(--text-1); margin-bottom: 10px; }
+.mb-sub { font-size: 11.5px; font-weight: 400; color: var(--text-2); margin-left: 8px; }
+.mb-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mb-input { flex: 1 1 320px; min-width: 200px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text-1); font-size: 12.5px; font-family: inherit; }
+.mb-input:focus { outline: none; border-color: var(--accent); }
+.mb-status { font-size: 12px; color: var(--text-2); margin-top: 9px; line-height: 1.6; }
+.mb-error { font-size: 12px; color: var(--danger); margin-top: 5px; line-height: 1.6; }
+.mb-files { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 8px; }
+.mb-file { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--text-2); padding: 3px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+@media (max-width: 760px) { .mb-row { flex-direction: column; align-items: stretch; } .mb-row .src-btn { width: 100%; } }
