@@ -3065,6 +3065,7 @@
 
   function dbOpenEdit(g, opts) {
     dbEditId = g.id;
+    dbYdDraft = null;   // 换了作品 / 重开弹窗：上次游典补的草稿提示作废
     if (!(opts && opts.keepOrigin)) dbMergeOriginId = g.id;
     if (dbMergeNotice && dbMergeNotice.rootId !== g.id) dbMergeNotice = null;
     // 弹窗头部：封面 + 名字 + 平台，确认在改哪款
@@ -3111,11 +3112,12 @@
     // 点一张即下载并写入对应字段（手选锁），立即生效。
     var bannerBox =
       '<div class="db-hb">' +
-        '<div class="db-add-hint" style="margin:0 0 6px">搜索封面：一次搜出两组——<b>横幅</b>写进 headerImage（网格视图 / 首页大卡片优先显示，不会被横框裁掉头）；<b>竖版封面</b>写进 cover（列表视图 / 弹窗头部的封面；列表按方形裁切）。来源：Steam 官方图 + SteamGridDB，点一张即下载生效。搜到的候选会保留下来（以后打开还能直接点选），不用每次重搜。</div>' +
+        '<div class="db-add-hint" style="margin:0 0 6px">搜索封面：一次搜出两组——<b>横幅</b>写进 headerImage（网格视图 / 首页大卡片优先显示，不会被横框裁掉头）；<b>竖版封面</b>写进 cover（列表视图 / 弹窗头部的封面；列表按方形裁切）。来源：Steam 官方图 + SteamGridDB；老游戏可选「游典图鉴」（先搜名字→点选具体平台那款→取封面/横幅，按需查询并有缓存）。点一张即下载生效。搜到的候选会保留下来（以后打开还能直接点选），不用每次重搜。</div>' +
         '<div class="db-add-row" style="margin:8px 0 4px"><input id="db-hb-q" class="db-input" style="flex:1" value="' + esc(g.displayName || '') + '" placeholder="游戏名"></div>' +
         '<div class="db-add-row" style="margin:0 0 6px;flex-wrap:wrap">' +
-          '<select id="db-hb-source" class="db-input" style="flex:1 1 120px;width:auto" title="图片来源：默认 SteamGridDB（Steam 补不到的才来这里）；自动=Steam 与 SteamGridDB 都查">' +
+          '<select id="db-hb-source" class="db-input" style="flex:1 1 120px;width:auto" title="图片来源：默认 SteamGridDB；自动=Steam+SGDB；游典图鉴适合老游戏（先搜名字，点选具体游戏后再取封面/横幅）">' +
             '<option value="sgdb" selected>源：SteamGridDB</option><option value="auto">源：自动</option><option value="steam">Steam</option>' +
+            '<option value="youdian">源：游典图鉴（老游戏）</option>' +
           '</select>' +
           '<button class="src-btn" id="db-hb-search" type="button">搜索封面</button>' +
         '</div>' +
@@ -3128,11 +3130,11 @@
     // 只填空白 / 假中文名，已有真值不覆盖；填入后仍需用户点「保存」才落库并锁定。
     var lookup =
       '<div class="db-edit-lookup">' +
-        '<div class="db-add-hint" style="margin:0 0 6px">联网查询资料（Steam 优先，搜不到自动换 Bangumi）：查到后点一条，自动填进下方空字段，已有内容不会被覆盖，确认后再保存。</div>' +
+        '<div class="db-add-hint" style="margin:0 0 6px">联网查询资料（Steam 优先，搜不到自动换 Bangumi）：查到后点一条，自动填进下方空字段，已有内容不会被覆盖，确认后再保存。Bangumi 点开后会再取详情，能补简体 / 繁体 / 英文 / 日文名、别名、发售日、厂商、类型和简介。</div>' +
         '<div class="db-add-row">' +
           '<input id="db-edit-q" class="db-input" style="flex:1" value="' + esc(g.displayName || '') + '" placeholder="游戏名">' +
           '<select id="db-edit-source" class="db-input" style="width:auto" title="数据源：自动=Steam优先，搜不到自动换 Bangumi">' +
-            '<option value="auto">源：自动</option><option value="steam">Steam</option><option value="bangumi">Bangumi（中文名全）</option>' +
+            '<option value="auto">源：自动</option><option value="steam">Steam</option><option value="bangumi">Bangumi（多语种 + 详情）</option>' +
           '</select>' +
           '<button class="src-btn" id="db-edit-search" type="button">查询</button>' +
         '</div>' +
@@ -3408,6 +3410,14 @@
     setTimeout(function () { if (cell && cell.classList) cell.classList.remove('flash'); }, 1800);
   }
 
+  /** 封面候选来源展示名 */
+  function dbHbSourceLabel(src) {
+    if (src === 'sgdb') return 'SteamGridDB';
+    if (src === 'epic') return 'Epic';
+    if (src === 'youdian') return '游典图鉴';
+    return 'Steam';
+  }
+
   /** 渲染候选图两组（搜索新结果 / 保留下来的旧候选共用）；introHtml 为顶部说明 */
   function dbHbRenderList(banners, portraits, introHtml) {
     var resEl = document.getElementById('db-hb-results');
@@ -3417,7 +3427,7 @@
       return '<div class="db-hb-card' + (pt ? ' pt' : '') + (it.active ? ' is-current' : '') +
         '" data-i="' + i + '" data-kind="' + (pt ? 'portrait' : 'banner') + '" title="' + esc(it.name || '') + '">' +
         '<img src="' + esc(it.thumb || it.url) + '" alt="">' +
-        '<span class="db-hb-tag">' + (it.source === 'sgdb' ? 'SteamGridDB' : (it.source === 'epic' ? 'Epic' : 'Steam')) +
+        '<span class="db-hb-tag">' + dbHbSourceLabel(it.source) +
         (it.width && it.height ? ' · ' + it.width + '×' + it.height : '') + '</span>' +
         (it.name ? '<span class="db-hb-name">' + esc(it.name) + '</span>' : '') +
         '</div>';
@@ -3458,6 +3468,187 @@
       .catch(function () { /* 读不到已保留候选不影响手搜 */ });
   }
 
+  // ---- 游典点选补空字段（2026-12-24）----
+  // 用英文名搜老游戏时，游典结果列表是中文标题（如 The King of Fighters 2002 → 拳皇2002），
+  // 点选后详情页还带原名、开发商、发行商、类型、简介。所有值只填进草稿表单的空白字段，
+  // 不覆盖已有内容、不保存、不发保存请求、不锁字段；用户核对后自己点弹窗里的「保存」才落库。
+  // 记录本次点选填入的内容（关弹窗 / 打开另一个作品时清空），用户手改过对应输入框后该条提示自动失效。
+  var dbYdDraft = null;
+
+  /** 是否已有真中文（有汉字即算；纯英文 / 纯假名属于「假中文名」，允许被覆盖） */
+  function dbYdHasHan(s) { return /[\u4e00-\u9fff]/.test(String(s || '')); }
+
+  /** 游典补字段的提示尾巴（#db-hb-hint 用）；只统计用户尚未改动的值，没补过返回空串 */
+  function dbYdDraftNote() {
+    var d = dbYdDraft;
+    if (!d) return '';
+    var parts = [];
+    var zhFilled = false;
+    if (d.zh != null) {
+      var zhEl = document.getElementById('db-e-zhHans');
+      if (zhEl && String(zhEl.value || '').trim() === d.zh) {
+        parts.push('已填入中文名：' + d.zh);
+        zhFilled = true;
+      }
+    } else if (d.zhSkipped) {
+      parts.push('中文名已有内容（保留不覆盖；要换请自己改「简体中文名」）');
+    }
+    var filled = [];
+    (d.fields || []).forEach(function (f) {
+      var el = document.getElementById('db-e-' + f.key);
+      if (el && String(el.value || '').trim() === f.val) filled.push(f.label);
+    });
+    if (filled.length) parts.push('已补空字段：' + filled.join('、'));
+    if (!parts.length) return '';
+    return parts.join('；') + '（未保存，核对后点下方「保存」' +
+      (zhFilled ? '；中文名为游典 AI 译名，请核对' : '') + '）';
+  }
+
+  /**
+   * 点选游典结果时补「简体中文名」草稿（只填表单，不保存）。
+   * @param {string} title 游典条目标题（it.title）
+   * @return {string} 拼在 #db-hb-hint 后面的提示文案；没补也没必要时返回空串
+   */
+  function dbYdFillZhHans(title) {
+    dbYdDraft = { zh: null, zhSkipped: false, fields: [] };
+    var t = String(title == null ? '' : title).trim();
+    var zhEl = document.getElementById('db-e-zhHans');
+    var zhHantEl = document.getElementById('db-e-zhHant');
+    if (!zhEl || !t) return '';                       // 弹窗没开 / 标题空：什么都不做
+    if (/[\u3040-\u30ff]/.test(t)) return '';         // 含假名的日文标题不当中文名
+    if (!dbYdHasHan(t)) return '';                    // 纯英文 / 数字标题：中文栏填不进东西
+    var zhHantVal = zhHantEl ? String(zhHantEl.value || '') : '';
+    if (dbYdHasHan(zhEl.value) || dbYdHasHan(zhHantVal)) {
+      // 简 / 繁任一已有真中文：保留不覆盖（用户自己填的优先）
+      dbYdDraft.zhSkipped = true;
+      return '中文名已有内容（保留不覆盖；要换请自己改「简体中文名」）';
+    }
+    zhEl.value = t;
+    dbYdDraft.zh = t;
+    return dbYdDraftNote();
+  }
+
+  /**
+   * 游典详情返回后把可收集的资料补进空字段（只填空栏，不覆盖）。
+   * 原名按语种进英文名 / 日文名（含汉字但无假名的原名不猜，避免误填）；
+   * 「发行年份」只有年、「厂商」是平台硬件商，都不入库；别名 / 发售日 / 显示名不动。
+   */
+  function dbYdFillInfo(item) {
+    if (!dbYdDraft) dbYdDraft = { zh: null, zhSkipped: false, fields: [] };
+    var it = item || {};
+    // 搜索列表标题不是中文时，用详情页 <h1> 兜底补一次中文名（仍只填空/假中文名）
+    if (dbYdDraft.zh == null && !dbYdDraft.zhSkipped && it.title) {
+      var t0 = String(it.title).trim();
+      var zhEl0 = document.getElementById('db-e-zhHans');
+      var zhHantEl0 = document.getElementById('db-e-zhHant');
+      if (dbYdHasHan(t0) && !/[\u3040-\u30ff]/.test(t0) && zhEl0 &&
+          !dbYdHasHan(zhEl0.value) && !(zhHantEl0 && dbYdHasHan(zhHantEl0.value))) {
+        zhEl0.value = t0;
+        dbYdDraft.zh = t0;
+      }
+    }
+    var f = it.fields || {};
+    var plan = [];
+    var orig = String(it.originalTitle || '').trim();
+    if (orig) {
+      if (/[\u3040-\u30ff]/.test(orig)) plan.push(['ja', '日文名', orig]);
+      else if (/[A-Za-z]/.test(orig) && !dbYdHasHan(orig)) plan.push(['en', '英文名', orig]);
+    }
+    if (f['开发商']) plan.push(['developers', '开发商', f['开发商']]);
+    if (f['发行商']) plan.push(['publishers', '发行商', f['发行商']]);
+    if (f['类型']) plan.push(['genres', '类型', f['类型']]);
+    if (it.description) plan.push(['shortDescription', '简介', it.description]);
+    plan.forEach(function (p) {
+      var el = document.getElementById('db-e-' + p[0]);
+      if (!el || String(el.value || '').trim()) return;   // 只填空栏
+      el.value = p[2];
+      dbYdDraft.fields.push({ key: p[0], label: p[1], val: p[2] });
+    });
+    return dbYdDraftNote();
+  }
+
+  /** 游典图鉴两步取图：搜名字 → 用户点选具体游戏 → 取封面/横幅候选（只按需请求，自动缓存） */
+  function dbYdSearch(q, resEl, hint, btn) {
+    hint.textContent = '正在游典图鉴搜索「' + q + '」…（只按需请求这一次，结果缓存 1 小时）';
+    resEl.innerHTML = '';
+    if (btn) btn.disabled = true;
+    fetch('/api/youdian/search?q=' + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (btn) btn.disabled = false;
+        if (!j || !j.ok) {
+          hint.textContent = '游典图鉴搜索失败：' + ((j && j.error) || '未知错误');
+          return;
+        }
+        var items = j.items || [];
+        if (!items.length) {
+          hint.textContent = '游典图鉴没搜到「' + q + '」。它只收老游戏（开源掌机 / 怀旧平台），新游戏请用 Steam / SteamGridDB。';
+          return;
+        }
+        var cachedFlag = !!j.cached;
+        function showResults() {
+          hint.textContent = '游典图鉴找到 ' + items.length + ' 款（' + (cachedFlag ? '来自缓存' : '刚查询') + '），点选你要的那一款再取封面 / 横幅：';
+          resEl.innerHTML = '<div class="db-yd-list">' + items.map(function (it, i) {
+            return '<div class="db-yd-item" data-i="' + i + '">' +
+              (it.thumb ? '<img class="db-yd-thumb" src="' + esc(it.thumb) + '" alt="" loading="lazy">' : '<div class="db-yd-thumb"></div>') +
+              '<div class="db-yd-info"><div class="db-yd-title">' + esc(it.title || ('#' + it.id)) + '</div>' +
+              '<div class="db-yd-plat">' + esc(it.platform || '未知平台') + ' · ID ' + esc(it.id) + '</div></div>' +
+              '<span class="db-yd-pick">选这款 →</span></div>';
+          }).join('') + '</div>';
+          [].forEach.call(resEl.querySelectorAll('.db-yd-item'), function (el) {
+            el.addEventListener('click', function () {
+              var it = items[Number(el.getAttribute('data-i'))];
+              if (it) pick(it);
+            });
+          });
+        }
+        function pick(it) {
+          // 2026-12-24：一开始就用游典标题补「简体中文名」草稿（不依赖下面详情请求的成败），
+          // 详情拿到后再补原名 / 开发商 / 发行商 / 类型 / 简介等空字段；
+          // 每个分支的提示都动态带上这条说明，避免被详情提示覆盖后用户不知道已填了什么。
+          dbYdFillZhHans(it && it.title);
+          var tail = function () { var n = dbYdDraftNote(); return n ? '　' + n : ''; };
+          hint.textContent = '正在读取游典图鉴《' + it.title + '》的封面和横幅…' + tail();
+          if (btn) btn.disabled = true;
+          resEl.innerHTML = '';
+          fetch('/api/youdian/game?id=' + encodeURIComponent(it.id) + '&entryId=' + encodeURIComponent(dbEditId || ''))
+            .then(function (r) { return r.json(); })
+            .then(function (g) {
+              if (btn) btn.disabled = false;
+              if (!g || !g.ok) {
+                hint.textContent = '游典图鉴详情读取失败：' + ((g && g.error) || '未知错误') + tail();
+                resEl.innerHTML = '<button type="button" class="src-btn" id="db-yd-back">← 重新选游戏</button>';
+                var bkErr = document.getElementById('db-yd-back');
+                if (bkErr) bkErr.onclick = showResults;
+                return;
+              }
+              var banners = g.banners || [];
+              var portraits = g.portraits || [];
+              var titleTxt = (g.item && g.item.title) || it.title;
+              dbYdFillInfo(g.item);   // 即使详情页没有图片，资料也已补进空字段
+              if (!banners.length && !portraits.length) {
+                hint.textContent = '《' + titleTxt + '》详情页里没有找到封面或横幅（可能未收录图片），可以点「重新选游戏」换一款。' + tail();
+                resEl.innerHTML = '<button type="button" class="src-btn" id="db-yd-back">← 重新选游戏</button>';
+                var bk0 = document.getElementById('db-yd-back');
+                if (bk0) bk0.onclick = showResults;
+                return;
+              }
+              hint.textContent = '来自游典图鉴《' + titleTxt + '》：' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面' +
+                (g.cached ? '（详情缓存）' : '') + '，点一张即下载并生效：' + tail();
+              dbHbRenderList(banners, portraits, '<button type="button" class="src-btn" id="db-yd-back">← 重新选游戏</button> 来源：游典图鉴《' + esc(titleTxt) + '》');
+              var bk = document.getElementById('db-yd-back');
+              if (bk) bk.onclick = showResults;
+            })
+            .catch(function (e) {
+              if (btn) btn.disabled = false;
+              hint.textContent = '游典图鉴详情出错：' + e.message + tail();
+            });
+        }
+        showResults();
+      })
+      .catch(function (e) { if (btn) btn.disabled = false; hint.textContent = '游典图鉴搜索出错：' + e.message; });
+  }
+
   /** 编辑弹窗里搜索封面：一次请求同时拿到横幅组与竖版组（/api/library/banner/search 默认 kind=both） */
   function dbHbSearch() {
     var q = String((document.getElementById('db-hb-q') || {}).value || '').trim();
@@ -3466,6 +3657,7 @@
     var hint = document.getElementById('db-hb-hint');
     var btn = document.getElementById('db-hb-search');
     if (!q) { hint.textContent = '先输入游戏名。'; return; }
+    if (src === 'youdian') { dbYdSearch(q, resEl, hint, btn); return; }
     hint.textContent = '正在搜索「' + q + '」的封面（横幅 + 竖版，Steam + SteamGridDB，最长约 30 秒）…';
     if (btn) btn.disabled = true;
     fetch('/api/library/banner/search?q=' + encodeURIComponent(q) +
@@ -3486,7 +3678,9 @@
         var tags = [];
         if (j.steamCount) tags.push('Steam ' + j.steamCount);
         if (j.sgdbCount) tags.push('SteamGridDB ' + j.sgdbCount);
-        hint.textContent = '找到 ' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面（' + tags.join(' + ') + '），点一张即下载并生效：';
+        hint.textContent = '找到 ' + banners.length + ' 张横幅 + ' + portraits.length + ' 张竖版封面（' + tags.join(' + ') + '）' +
+          (j.saved ? '；候选已保留，下次打开可直接点' : '；按名字搜到的结果只供本次点选，点选后才入库') +
+          '，点一张即下载并生效：';
         dbHbRenderList(banners, portraits, '');
       })
       .catch(function (e) { if (btn) btn.disabled = false; hint.textContent = '搜索出错：' + e.message; });
@@ -3541,7 +3735,7 @@
     if (!g) return;
     var kind = it.kind === 'portrait' ? 'portrait' : 'banner';
     var kindName = kind === 'portrait' ? '竖版封面' : '横幅';
-    var srcName = it.source === 'sgdb' ? 'SteamGridDB' : (it.source === 'epic' ? 'Epic' : 'Steam');
+    var srcName = dbHbSourceLabel(it.source);
     hint.textContent = '正在下载并应用' + kindName + '…';
     if (el) el.classList.add('active');
     fetch('/api/library/banner', {
@@ -3571,7 +3765,9 @@
         if (c.getAttribute('data-kind') === kind) c.classList.remove('is-current');
       });
       if (el) el.classList.add('is-current');
-      hint.textContent = okTxt;
+      // 游典点选时可能已补了名称 / 资料草稿：别让「已生效」这句把「未保存」的说明吃掉
+      var ydDraftTail = dbYdDraftNote();
+      hint.textContent = okTxt + (ydDraftTail ? '　' + ydDraftTail : '');
     }).catch(function (e) { if (el) el.classList.remove('active'); hint.textContent = '应用出错：' + e.message; });
   }
 
@@ -3598,7 +3794,7 @@
         resEl.innerHTML = items.map(function (it, i) {
           var isBgm = it.source === 'bangumi';
           var sub = isBgm
-            ? [it.releaseDate ? String(it.releaseDate).slice(0, 10) : '', it.nameEn && it.nameEn !== it.nameZh ? it.nameEn : '']
+            ? [it.releaseDate ? String(it.releaseDate).slice(0, 10) : '', (it.nameOriginal || it.nameEn) && (it.nameOriginal || it.nameEn) !== it.nameZh ? (it.nameOriginal || it.nameEn) : '']
             : [it.releaseDate ? String(it.releaseDate).slice(0, 4) : '', (it.developers || [])[0] || ''];
           return '<div class="db-res" data-i="' + i + '">' +
             (it.cover ? '<img src="' + esc(it.cover) + '" alt="">' : '<div style="width:92px"></div>') +
@@ -3616,23 +3812,76 @@
 
   /** 把查询结果填进编辑表单：只填空字段与「假中文名」，已有真值不覆盖 */
   function dbEditApplyCandidate(it) {
+    if (!it) return;
+    var hint = document.getElementById('db-edit-search-hint');
+    // Bangumi 搜索结果只有名字/封面：点选后先取详情（/v0/subjects/<id>），补多语种名、别名、发售日、厂商、类型、简介
+    if (it.source === 'bangumi' && it.bgmId && !it.names && !it._detailLoaded) {
+      if (hint) hint.textContent = '正在读取 Bangumi 详情（多语种名、别名、发售日、厂商、类型、简介）…';
+      fetch('/api/bangumi/subject?id=' + encodeURIComponent(it.bgmId))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok && j.item) {
+            dbEditApplyCandidate(Object.assign({}, it, j.item, { _detailLoaded: true }));
+          } else {
+            dbEditApplyCandidate(Object.assign({}, it, { _detailLoaded: true }));
+          }
+        })
+        .catch(function () {
+          dbEditApplyCandidate(Object.assign({}, it, { _detailLoaded: true }));
+        });
+      return;
+    }
     var hasCJK = function (s) { return /[\u4e00-\u9fff\u3040-\u30ff]/.test(String(s || '')); };
     var setVal = function (key, value) {
       var el = document.getElementById('db-e-' + key);
       if (el && value) el.value = String(value);
     };
     var filled = [];
-    var zhEl = document.getElementById('db-e-zhHans');
-    if (zhEl && it.nameZh && hasCJK(it.nameZh) && !hasCJK(zhEl.value)) {
-      zhEl.value = it.nameZh; filled.push('简体中文名');
+    var names = it.names || {};
+    // 兜底：Bangumi 详情没取到时，只用搜索给的 nameZh / 原名（按假名/拉丁简单区分，不把日文原文误塞英文栏）
+    if (!it.names && it.source === 'bangumi') {
+      if (it.nameZh) names['zh-Hans'] = it.nameZh;
+      var orig = it.nameOriginal || it.nameEn || '';
+      if (orig) {
+        if (/[\u3040-\u30ff]/.test(orig)) names.ja = orig;
+        else if (/[A-Za-z]/.test(orig) && !/[\u4e00-\u9fff]/.test(orig)) names.en = orig;
+      }
     }
-    if (!document.getElementById('db-e-en').value && it.nameEn) { setVal('en', it.nameEn); filled.push('英文名'); }
-    if (!document.getElementById('db-e-releaseDate').value && it.releaseDate) { setVal('releaseDate', String(it.releaseDate).slice(0, 10)); filled.push('发售日'); }
-    if (!document.getElementById('db-e-developers').value && (it.developers || []).length) { setVal('developers', it.developers.join('、')); filled.push('开发商'); }
-    if (!document.getElementById('db-e-publishers').value && (it.publishers || []).length) { setVal('publishers', it.publishers.join('、')); filled.push('发行商'); }
-    if (!document.getElementById('db-e-genres').value && (it.genres || []).length) { setVal('genres', it.genres.join('、')); filled.push('类型'); }
-    if (!document.getElementById('db-e-shortDescription').value && it.shortDescription) { setVal('shortDescription', it.shortDescription); filled.push('简介'); }
-    var hint = document.getElementById('db-edit-search-hint');
+    var zhEl = document.getElementById('db-e-zhHans');
+    var zhHantEl = document.getElementById('db-e-zhHant');
+    var enEl = document.getElementById('db-e-en');
+    var jaEl = document.getElementById('db-e-ja');
+    // 历史上 Bangumi 把日文原名填进了「英文名」栏：若英文栏含假名/汉字且日文栏空，先移正
+    if (enEl && jaEl && !jaEl.value && enEl.value && hasCJK(enEl.value)) {
+      jaEl.value = enEl.value; enEl.value = '';
+      filled.push('日文名（从英文名栏移正）');
+    }
+    if (zhEl && names['zh-Hans'] && hasCJK(names['zh-Hans']) && !hasCJK(zhEl.value)) {
+      zhEl.value = names['zh-Hans']; filled.push('简体中文名');
+    }
+    if (zhHantEl && names['zh-Hant'] && hasCJK(names['zh-Hant']) && !hasCJK(zhHantEl.value)) {
+      zhHantEl.value = names['zh-Hant']; filled.push('繁体中文名');
+    }
+    if (jaEl && names.ja && !jaEl.value) { jaEl.value = names.ja; filled.push('日文名'); }
+    if (enEl && names.en && !enEl.value) { enEl.value = names.en; filled.push('英文名'); }
+    if (!document.getElementById('db-e-aliases').value && (it.aliases || []).length) {
+      setVal('aliases', it.aliases.join('、')); filled.push('别名');
+    }
+    if (!document.getElementById('db-e-releaseDate').value && it.releaseDate) {
+      setVal('releaseDate', String(it.releaseDate).slice(0, 10)); filled.push('发售日');
+    }
+    if (!document.getElementById('db-e-developers').value && (it.developers || []).length) {
+      setVal('developers', it.developers.join('、')); filled.push('开发商');
+    }
+    if (!document.getElementById('db-e-publishers').value && (it.publishers || []).length) {
+      setVal('publishers', it.publishers.join('、')); filled.push('发行商');
+    }
+    if (!document.getElementById('db-e-genres').value && (it.genres || []).length) {
+      setVal('genres', it.genres.join('、')); filled.push('类型');
+    }
+    if (!document.getElementById('db-e-shortDescription').value && (it.shortDescription || it.summary)) {
+      setVal('shortDescription', it.shortDescription || it.summary); filled.push('简介');
+    }
     if (hint) hint.textContent = filled.length
       ? '已填入：' + filled.join('、') + '。请核对下方内容，确认后点「保存」。'
       : '这条没有可补的空字段（已有资料都保留了）。';
@@ -3978,6 +4227,7 @@
     document.getElementById('db-edit-mask').style.display = 'none';
     dbEditId = null;
     dbEditNames = { 'zh-Hans': '', 'zh-Hant': '', en: '', ja: '' };
+    dbYdDraft = null;
     dbMergeNotice = null;
     dbMergeOriginId = null;
     dbMergeState = null;
@@ -4085,8 +4335,8 @@
             ? '<span style="margin-left:6px;font-size:12px;font-weight:400;opacity:.85;background:rgba(255,255,255,.12);padding:1px 6px;border-radius:4px">Bangumi</span>'
             : '';
           var subBits = isBgm
-            ? [it.releaseDate ? it.releaseDate.slice(0, 10) : '', it.nameEn && it.nameEn !== it.nameZh ? it.nameEn : '']
-            : [it.releaseDate ? it.releaseDate.slice(0, 4) : '', (it.developers || [])[0] || '',
+            ? [it.releaseDate ? String(it.releaseDate).slice(0, 10) : '', (it.nameOriginal || it.nameEn) && (it.nameOriginal || it.nameEn) !== it.nameZh ? (it.nameOriginal || it.nameEn) : '']
+            : [it.releaseDate ? String(it.releaseDate).slice(0, 4) : '', (it.developers || [])[0] || '',
               it.partial ? '资料未完整' : '成就 ' + (it.achievements || 0)];
           var partialTag = it.partial
             ? '<span style="margin-left:6px;font-size:12px;font-weight:400;opacity:.85">网络不稳，资料未完整（可重试）</span>' : '';
@@ -4108,49 +4358,80 @@
   function dbAddItem(it) {
     var hint = document.getElementById('db-add-hint');
     var isBgm = it.source === 'bangumi';
-    var id = isBgm ? dbSlug(it.nameZh || it.nameEn) + '-bgm' + it.bgmId : dbSlug(it.nameEn || it.nameZh);
-    var entry = {
-      id: id,
-      displayName: it.nameZh || it.nameEn,
-      names: { en: it.nameEn || null, zh: it.nameZh || null, zhSource: it.nameZh ? (isBgm ? 'bangumi' : 'steam-cn') : null },
-      aliases: [],
-      releaseDate: it.releaseDate || null,
-      releaseDatePrecision: it.releaseDate ? (String(it.releaseDate).length <= 4 ? 'year' : 'day') : 'unknown',
-      developers: it.developers || [],
-      publishers: it.publishers || [],
-      genres: it.genres || [],
-      categories: [],
-      tags: [],
-      shortDescription: it.shortDescription || '',
-      description: null,
-      cover: it.cover || null,
-      headerImage: it.cover || null,
-      platforms: isBgm
-        ? [{ platform: 'bangumi', externalId: it.bgmId, name: it.nameZh || it.nameEn, verified: false }]
-        : [{ platform: 'steam', externalId: it.appid, name: it.nameZh || it.nameEn, verified: true }],
-      achievements: { total: it.achievements || 0, hasAchievements: (it.achievements || 0) > 0, source: isBgm ? null : 'steam-appdetails', items: [] },
-      links: isBgm
-        ? { bangumi: 'https://bgm.tv/subject/' + it.bgmId + '/' }
-        : { steam: 'https://store.steampowered.com/app/' + it.appid + '/' },
-      overrides: {},
-      meta: {
-        sources: isBgm ? ['bangumi'] : ['steam-cn', 'steam-en'],
-        fetchedAt: new Date().toISOString(),
-        manual: false,
-        notes: isBgm ? '来自 Bangumi（官方中文名）。搜索结果不带发售日/简介，需要的话以后补。' : '',
-      },
-    };
-    hint.textContent = '正在添加「' + (it.nameZh || it.nameEn) + '」并下载封面…';
-    fetch('/api/library/add', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: id, entry: entry }),
-    }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j.ok) { hint.textContent = '添加失败：' + (j.error || '未知错误'); return; }
-      hint.textContent = '已添加「' + (it.nameZh || it.nameEn) + '」（库内共 ' + j.count + ' 款）。';
-      document.getElementById('db-add-results').innerHTML = '';
-      DB = null;
-      renderDatabase();
-    }).catch(function (e) { hint.textContent = '添加失败：' + e.message; });
+    function finish(d) {
+      var names = d.names || {};
+      // 兜底：Bangumi 详情没取到 / Steam 结果没有 names 对象
+      if (!d.names && isBgm) {
+        if (d.nameZh) names['zh-Hans'] = d.nameZh;
+        var orig = d.nameOriginal || d.nameEn || '';
+        if (orig) {
+          if (/[\u3040-\u30ff]/.test(orig)) names.ja = orig;
+          else if (/[A-Za-z]/.test(orig) && !/[\u4e00-\u9fff]/.test(orig)) names.en = orig;
+        }
+      }
+      var zh = names['zh-Hans'] || names['zh-Hant'] || d.nameZh || null;
+      var zhHant = names['zh-Hant'] || null;
+      var ja = names.ja || null;
+      var en = names.en || (isBgm ? null : (d.nameEn || null));
+      var disp = (isBgm ? (zh || zhHant || d.nameZh || d.nameOriginal || d.nameEn) : (d.nameZh || d.nameEn || '')) || '';
+      var aliases = Array.isArray(d.aliases) ? d.aliases.slice() : [];
+      var cover = d.cover || it.cover || null;
+      var id = isBgm ? dbSlug(zh || zhHant || d.nameOriginal || d.nameEn) + '-bgm' + d.bgmId : dbSlug(d.nameEn || d.nameZh);
+      var entry = {
+        id: id,
+        displayName: disp,
+        names: { en: en || null, zh: zh, zhHans: zh, zhHant: zhHant, ja: ja, zhSource: zh ? (isBgm ? 'bangumi' : 'steam-cn') : null },
+        aliases: aliases,
+        releaseDate: d.releaseDate || null,
+        releaseDatePrecision: d.releaseDate ? (String(d.releaseDate).length <= 4 ? 'year' : 'day') : 'unknown',
+        developers: d.developers || [],
+        publishers: d.publishers || [],
+        genres: d.genres || [],
+        categories: [],
+        tags: [],
+        shortDescription: d.shortDescription || d.summary || '',
+        description: d.summary || null,
+        cover: cover,
+        headerImage: cover,
+        platforms: isBgm
+          ? [{ platform: 'bangumi', externalId: d.bgmId, name: disp || d.nameOriginal || d.nameEn, verified: false }]
+          : [{ platform: 'steam', externalId: d.appid, name: d.nameZh || d.nameEn, verified: true }],
+        achievements: { total: d.achievements || 0, hasAchievements: (d.achievements || 0) > 0, source: isBgm ? null : 'steam-appdetails', items: [] },
+        links: isBgm
+          ? { bangumi: 'https://bgm.tv/subject/' + d.bgmId + '/' }
+          : { steam: 'https://store.steampowered.com/app/' + d.appid + '/' },
+        overrides: {},
+        meta: {
+          sources: isBgm ? ['bangumi'] : ['steam-cn', 'steam-en'],
+          fetchedAt: new Date().toISOString(),
+          manual: false,
+          notes: isBgm ? '来自 Bangumi（搜索 + 详情：多语种名、别名、发售日、厂商、类型、简介）。' : '',
+        },
+      };
+      hint.textContent = '正在添加「' + disp + '」并下载封面…';
+      fetch('/api/library/add', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: id, entry: entry }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok) { hint.textContent = '添加失败：' + (j.error || '未知错误'); return; }
+        hint.textContent = '已添加「' + disp + '」（库内共 ' + j.count + ' 款）。';
+        document.getElementById('db-add-results').innerHTML = '';
+        DB = null;
+        renderDatabase();
+      }).catch(function (e) { hint.textContent = '添加失败：' + e.message; });
+    }
+    if (isBgm && it.bgmId && !it.names) {
+      hint.textContent = '正在读取 Bangumi 详情资料（多语种名、别名、发售日、厂商、类型、简介）…';
+      fetch('/api/bangumi/subject?id=' + encodeURIComponent(it.bgmId))
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.ok && j.item) finish(Object.assign({}, it, j.item));
+          else finish(it);
+        })
+        .catch(function () { finish(it); });
+      return;
+    }
+    finish(it);
   }
 
   function dbAddManual() {
@@ -4242,6 +4523,113 @@
     return new Intl.DateTimeFormat('zh-CN', {
       timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     }).format(d);
+  }
+
+  /* ============================ 维护页：游典图鉴登录态（2026-12-24） ============================ */
+  /* Cookie（yd_session + CloudFront 签名 yd_cdn_exp）会过期；入口放维护页：粘贴整行 → 保存并实测。 */
+  function youdianTimeText(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(d);
+  }
+  function renderYoudianPanel() {
+    var el = document.getElementById('maint-youdian');
+    if (!el) return;
+    if (window.GH_STATIC) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="maint-backup-card"><div class="maint-loading">正在读取游典图鉴登录态…</div></div>';
+    fetch('/api/youdian/status')
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) { renderYoudianData(d); })
+      .catch(function (e) {
+        el.innerHTML = '<div class="maint-backup-card"><div class="maint-empty">读取游典图鉴登录态失败：' + esc(e.message) + '</div></div>';
+      });
+  }
+  function runYdTest(msgEl) {
+    if (!msgEl) msgEl = document.getElementById('yd-msg');
+    var btn = document.getElementById('yd-test');
+    if (btn) btn.disabled = true;
+    if (msgEl) msgEl.textContent = '正在测试连接（发一次搜索，遵循 1.5 秒节流）…';
+    fetch('/api/youdian/test', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var b = document.getElementById('yd-test'); if (b) b.disabled = false;
+        var m = document.getElementById('yd-msg'); if (!m) return;
+        if (!j || !j.ok) { m.textContent = '测试失败：' + ((j && j.error) || '未知错误'); return; }
+        m.textContent = '✓ 连接正常：搜索「' + (j.query || '') + '」返回 ' + (j.items || 0) + ' 条，用时 ' +
+          (j.tookMs != null ? j.tookMs + ' ms' : 'OK');
+      })
+      .catch(function (e) {
+        var b = document.getElementById('yd-test'); if (b) b.disabled = false;
+        var m = document.getElementById('yd-msg'); if (m) m.textContent = '测试出错：' + e.message;
+      });
+  }
+  function renderYoudianData(d) {
+    var el = document.getElementById('maint-youdian');
+    if (!el) return;
+    if (!d || !d.ok) {
+      el.innerHTML = '<div class="maint-backup-card"><div class="maint-empty">读取游典图鉴登录态失败</div></div>';
+      return;
+    }
+    var state;
+    if (!d.configured) {
+      state = '<span class="yd-state bad">未配置</span>还没有保存 Cookie：游典图鉴的搜索和图片都无法使用。';
+    } else if (d.expired) {
+      state = '<span class="yd-state bad">已过期</span>Cookie 里的 CDN 图片签名已于 ' +
+        esc(youdianTimeText(d.expiresAt)) + ' 过期；通常后端下次搜索/取图会自动向站点续期（也可先点「测试当前连接」）；只有登录态失效才需要重新复制整行 Cookie。';
+    } else {
+      state = '<span class="yd-state ok">已配置</span>' +
+        (d.expiresAt
+          ? 'CDN 图片签名有效期至 ' + esc(youdianTimeText(d.expiresAt)) + '（站点每次响应会自动续约 1 小时，后端会自动保存，平时不用管）；只有登录态失效才需要重新粘贴。'
+          : '（Cookie 里没解析到 yd_cdn_exp 过期时间；失效时搜索会直接提示重新更新）');
+    }
+    el.innerHTML =
+      '<div class="maint-backup-card">' +
+        '<div class="mb-title">游典图鉴登录态 <span class="mb-sub">老游戏封面源 · Cookie 只存本机 config/youdian.json，不进代码、不下发网页</span></div>' +
+        '<div class="mb-status" id="yd-state">' + state + '</div>' +
+        '<div class="yd-help">更新步骤：<b>①</b> 点「打开游典图鉴」登录（已登录会直接进站）；<b>②</b> 按 <b>F12</b> → Network（网络）→ 刷新页面 → 点任意一个 <code>db.youdian.games</code> 请求 → 在 Request Headers（请求标头）里找到 <code>Cookie:</code> 整行，复制冒号后的整串值；<b>③</b> 粘贴到下面，点「保存并测试」。</div>' +
+        '<div class="mb-row" style="margin-top:8px">' +
+          '<button class="src-btn" id="yd-open" type="button">打开游典图鉴 ↗</button>' +
+        '</div>' +
+        '<textarea id="yd-cookie" class="mb-input yd-textarea" placeholder="粘贴 Cookie 整行（含 yd_session=… 与 yd_cdn_exp=…；可以带 Cookie: 前缀）" autocomplete="off" spellcheck="false"></textarea>' +
+        '<div class="mb-row">' +
+          '<button class="src-btn active" id="yd-save" type="button">保存并测试</button>' +
+          '<button class="src-btn" id="yd-test" type="button">测试当前连接</button>' +
+          '<span class="hint" id="yd-msg"></span>' +
+        '</div>' +
+      '</div>';
+    var openBtn = document.getElementById('yd-open');
+    var saveBtn = document.getElementById('yd-save');
+    var testBtn = document.getElementById('yd-test');
+    var msgEl = document.getElementById('yd-msg');
+    if (openBtn) openBtn.onclick = function () {
+      window.open('https://db.youdian.games/', '_blank', 'noopener,noreferrer');
+    };
+    if (testBtn) testBtn.onclick = function () { runYdTest(msgEl); };
+    if (saveBtn) saveBtn.onclick = function () {
+      var cookie = String((document.getElementById('yd-cookie') || {}).value || '').trim();
+      if (!cookie) { msgEl.textContent = '先把复制到的 Cookie 粘贴到上面的框里。'; return; }
+      saveBtn.disabled = true;
+      msgEl.textContent = '正在保存…';
+      fetch('/api/youdian/config', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cookie: cookie }),
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.ok) {
+          saveBtn.disabled = false;
+          msgEl.textContent = '保存失败：' + ((j && j.error) || '未知错误');
+          return;
+        }
+        renderYoudianData(j);
+        runYdTest(null);
+      }).catch(function (e) {
+        saveBtn.disabled = false;
+        msgEl.textContent = '保存失败：' + e.message;
+      });
+    };
   }
 
   /* ============================ 每周自动备份（2026-12-24） ============================ */
@@ -4346,6 +4734,7 @@
   }
 
   function renderMaintenance() {
+    renderYoudianPanel();
     renderBackupPanel();
     var el = document.getElementById('maint-content');
     if (!el) return;

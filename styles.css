@@ -3182,6 +3182,16 @@ html[data-theme="dark"] .nav-yearbook:hover {
 .mb-file { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--text-2); padding: 3px 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (max-width: 760px) { .mb-row { flex-direction: column; align-items: stretch; } .mb-row .src-btn { width: 100%; } }
 
+/* 维护页：游典图鉴登录态（2026-12-24） */
+.yd-state { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 20px; margin-right: 6px; }
+.yd-state.ok { background: #e7f6ec; color: #1c7a3e; }
+.yd-state.bad { background: #fdeaea; color: #b42318; }
+html[data-theme="dark"] .yd-state.ok { background: #143223; color: #7ee2a2; }
+html[data-theme="dark"] .yd-state.bad { background: #3a1b1b; color: #ff9d96; }
+.yd-help { font-size: 12px; color: var(--text-2); line-height: 1.8; margin-top: 8px; }
+.yd-help code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg-3); padding: 0 4px; border-radius: 4px; }
+.yd-textarea { display: block; width: 100%; box-sizing: border-box; min-height: 66px; margin: 8px 0; resize: vertical; line-height: 1.5; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+
 /* ===== 游戏数据库：合并重复作品（2026-12-24） ===== */
 .db-merge { border: 1px solid var(--border, #e3e8f2); border-radius: 10px; padding: 12px 12px 14px; margin: 16px 0 6px; background: var(--bg-2, #f6f8fc); }
 .db-merge-title { font-size: 14px; font-weight: 700; color: var(--text-0, #1d2433); margin-bottom: 4px; }
@@ -3230,3 +3240,14 @@ html[data-theme="dark"] .db-merge-card.drop { border-color: #6e3333; background:
 .db-merge-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border, #e3e8f2); }
 .db-merge-note { flex: 1 1 240px; font-size: 11.5px; color: var(--text-2); line-height: 1.6; }
 .db-merge-confirm { background: var(--accent, #3b6fe0) !important; color: #fff !important; border-color: var(--accent, #3b6fe0) !important; }
+
+/* ===== 封面搜索：游典图鉴候选列表（2026-12-24） ===== */
+.db-yd-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; max-height: 360px; overflow: auto; }
+.db-yd-item { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--border, #e3e8f2); border-radius: 8px; background: var(--card, #fff); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.db-yd-item:hover { border-color: var(--accent, #3b6fe0); box-shadow: 0 1px 6px rgba(25,45,90,.1); }
+.db-yd-thumb { width: 40px; height: 52px; object-fit: cover; border-radius: 5px; background: var(--bg-3, #e9edf4); flex: none; }
+.db-yd-info { flex: 1; min-width: 0; }
+.db-yd-title { font-size: 13px; font-weight: 600; color: var(--text-0, #1d2433); line-height: 1.45; word-break: break-word; }
+.db-yd-plat { font-size: 11.5px; color: var(--text-2, #7a8699); margin-top: 2px; }
+.db-yd-pick { flex: none; font-size: 12px; color: var(--accent, #3b6fe0); white-space: nowrap; }
+.db-hb-results .src-btn#db-yd-back { margin-right: 6px; }
