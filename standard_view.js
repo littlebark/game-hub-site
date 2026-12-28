@@ -115,15 +115,18 @@ window.StdLibrary =
   function visible(){
     return baseList().filter(function(g){
       var s=srcOf(g),p=s.platform||'';
-      // 全部页签默认过滤：应用（category=app）和手机（platform=phone）。
-      // 想看应用可用「类型=应用」下拉，想看手机可切「手机」页签，所以这里用 curCat!=='app' 放开应用入口。
-      if(curGroup==='all'&&curCat!=='app'&&(s.category==='app'||p==='phone'))return false;
+      // 全部页签默认过滤：应用（category=app）和「非单机」手机（platform=phone）。
+      // 2026-12-27：手机端标为「单机」(solo) 的 AI 移植游戏正常显示、正常参与统计。
+      // 想看应用可用「类型=应用」下拉，想看单机可用「类型=单机」，所以这两种筛选时放开默认过滤。
+      if(curGroup==='all'&&curCat!=='app'&&curCat!=='solo'&&
+        (s.category==='app'||(p==='phone'&&s.category!=='solo')))return false;
       // 通关：clearStatus 有值（beaten/mastered/finished）算已通关，其余算未通关
       if(curClear==='beaten'&&!g.clearStatus)return false;
       if(curClear==='playing'&&g.clearStatus)return false;
       // 类型：未标注 category 的按「游戏」处理（1481/1619 未标注，默认就是游戏）
       if(curCat==='app'&&s.category!=='app')return false;
-      if(curCat==='game'&&s.category==='app')return false;
+      if(curCat==='solo'&&s.category!=='solo')return false;
+      if(curCat==='game'&&(s.category==='app'||s.category==='solo'))return false;
       // Playnite 分类（顶层 playniteCategory，只有 PC 源有值）；无分类不参与该筛选
       if(curPnCat&&(g.playniteCategory||'')!==curPnCat)return false;
       // 首次游玩年份：只有任天堂有值；非任天堂组这个下拉根本不渲染，curYear 也会复位
@@ -148,7 +151,7 @@ window.StdLibrary =
     _id('tabs').innerHTML=h;
     var th=_id('toggle-hidden'); if(th) th.onclick=function(){showHidden=!showHidden;render()};
     [].forEach.call(_all('.tab[data-g]'),function(b){
-      b.onclick=function(){curGroup=b.getAttribute('data-g');curSub='all';render()}});
+      b.onclick=function(){curGroup=b.getAttribute('data-g');curSub='all';ovDay=null;render()}});
   }
 
   function renderSubtabs(){
@@ -163,12 +166,12 @@ window.StdLibrary =
     keys.forEach(function(k){h+='<button class="subtab'+(curSub===k?' active':'')+'" data-s="'+k+'">'+esc(subLabel(k))+'<small>'+map[k]+'</small></button>'});
     _id('subtabs').innerHTML=h;
     [].forEach.call(_all('.subtab'),function(b){
-      b.onclick=function(){curSub=b.getAttribute('data-s');render()}});
+      b.onclick=function(){curSub=b.getAttribute('data-s');ovDay=null;render()}});
   }
 
   // 排序工具条：选项与主站 app.js 完全一致（最近游玩 / 总时长 / 成就进度 / 游戏名称）。
   // 「首次游玩」年份下拉是任天堂专属：非任天堂组不渲染（对应主站切页签时 removeChild）。
-  // 「类型」是本预览页新增的第四维（游戏/应用），主站没有。
+  // 「类型」是本预览页新增的第四维（游戏/单机/应用），主站没有。
   function renderSortBar(){
     var h='<span class="sort-label">排序</span>'+
       '<select id="sort-select">'+
@@ -187,6 +190,7 @@ window.StdLibrary =
       '<select id="cat-filter">'+
         '<option value="">全部</option>'+
         '<option value="game">游戏</option>'+
+        '<option value="solo">单机</option>'+
         '<option value="app">应用</option>'+
       '</select>';
     // Playnite 分类下拉：数据驱动，只有当前页签里出现过分类才渲染（目前只有 PC）。
@@ -237,15 +241,129 @@ window.StdLibrary =
     var cf=_id('cat-filter');if(cf)cf.value=curCat;
   }
 
+  /* ============ 列表顶部「游玩日历」总览（任天堂 / PC）============
+   * 2026-12-27：切 SQLite 标准视图后，旧 app.js 的 renderNintendoOverview 不再执行
+   * （StdLibrary 接管整页 / index 已无 nintendo-overview 节点），导致 3DS/Switch/PC
+   * 页签顶部的总日历消失；这里按原样式与 30/90 天口径补回，数据直接读各 source.daily。
+   * ================================================================ */
+  var ovRange=30, ovDay=null;
+
+  function ovScope(){
+    if(curGroup==='nintendo'){
+      return {
+        title:'Nintendo · 游玩日历',
+        label:curSub==='all'?'全部主机':subLabel(curSub),
+        match:function(p){return p.indexOf('nintendo-')===0 && (curSub==='all'||p===curSub)}
+      };
+    }
+    if(curGroup==='pc'){
+      return { title:'PC · 游玩日历', label:'PC', match:function(p){return p==='pc'} };
+    }
+    if(curGroup==='phone'){
+      return { title:'手机 · 游玩日历', label:'手机', match:function(p){return p==='phone'} };
+    }
+    return null;
+  }
+
+  function ovDailyMap(scope){
+    var out={};
+    baseList().forEach(function(g){
+      (g.sources||[]).forEach(function(p){
+        if(!scope.match(p.platform||''))return;
+        var d=p.daily||{};
+        for(var k in d){if(Object.prototype.hasOwnProperty.call(d,k))out[k]=(out[k]||0)+(Number(d[k])||0)}
+      });
+    });
+    return out;
+  }
+
+  function ovDayPanelHtml(scope){
+    if(!ovDay)return '<div class="day-hint">点上面任意一天，看那天具体玩了什么</div>';
+    var rows=[];
+    baseList().forEach(function(g){
+      (g.sources||[]).forEach(function(p){
+        if(!scope.match(p.platform||''))return;
+        var m=Number((p.daily||{})[ovDay])||0;
+        if(m>0)rows.push({g:g,p:p,minutes:m});
+      });
+    });
+    rows.sort(function(a,b){return b.minutes-a.minutes});
+    if(!rows.length){
+      return '<div class="day-panel"><div class="day-head">'+
+        '<span class="day-date">'+esc(ovDay)+'</span>'+
+        '<span class="day-total">这天没有游玩记录</span>'+
+        '<button class="day-close" data-libov-close="1">×</button></div></div>';
+    }
+    var total=0;
+    var lis=rows.map(function(r){
+      total+=r.minutes;
+      return '<div class="day-row" data-libov-game="'+esc(r.g.id)+'">'+
+        '<img class="day-cover" src="'+esc(r.g.cover||'')+'" alt="" loading="lazy">'+
+        '<span class="day-name">'+esc(r.g.title||'')+'</span>'+
+        '<span class="p-tag day-pl" style="background:'+platColor(r.p.platform)+'">'+esc(subLabel(r.p.platform))+'</span>'+
+        '<span class="day-min">'+formatMinutes(r.minutes)+'</span></div>';
+    }).join('');
+    return '<div class="day-panel"><div class="day-head">'+
+      '<span class="day-date">'+esc(ovDay)+'</span>'+
+      '<span class="day-total">'+rows.length+' 款 · 共 '+formatMinutes(total)+'</span>'+
+      '<button class="day-close" data-libov-close="1">×</button></div>'+lis+'</div>';
+  }
+
+  function renderCalOverview(){
+    var el=_id('cal-overview');
+    if(!el)return;
+    var scope=ovScope();
+    if(!scope){el.className='';el.innerHTML='';return}
+    var map=ovDailyMap(scope);
+    if(!Object.keys(map).length){el.className='';el.innerHTML='';return}
+    if(ovDay&&!map[ovDay])ovDay=null;
+
+    var totalMin=0,dayCount=0;
+    Object.keys(map).forEach(function(k){totalMin+=map[k];dayCount+=1});
+
+    var base=new Date();base.setHours(0,0,0,0);
+    var cols=[],active=0,max=0,allTotal=0;
+    for(var i=ovRange-1;i>=0;i--){
+      var dt=new Date(base.getTime()-i*86400000);
+      var key=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+      var min=map[key]||0;
+      allTotal+=min;
+      if(min){active++;if(min>max)max=min}
+      cols.push({key:key,min:min,day:dt.getDate(),dow:dt.getDay()});
+    }
+    var bars=cols.map(function(c){
+      var h=max?Math.max(4,Math.round(c.min/max*100)):4;
+      var showLabel=(c.day===1)||(c.dow===1)||(ovRange<=30&&c.day%5===0);
+      return '<div class="dbar-col'+(ovDay===c.key?' picked':'')+'" data-libov-day="'+c.key+'"'+
+        ' title="'+esc(c.key+' · '+(c.min?formatMinutes(c.min)+'（点一下看玩了什么）':'没玩'))+'">'+
+        '<div class="dbar'+(c.min?'':' zero')+'" style="height:'+(c.min?h:3)+'px"></div>'+
+        '<span class="dbar-l">'+(showLabel?c.day:'')+'</span></div>';
+    }).join('');
+
+    el.className='nintendo-overview';
+    el.innerHTML='<div class="ra-head"><span class="ra-title">'+esc(scope.title)+'</span>'+
+        '<span class="ra-user">'+esc(scope.label)+'</span>'+
+        '<span class="ra-time">共 '+dayCount+' 天有记录 · 累计 '+formatMinutes(totalMin)+'</span>'+
+      '</div>'+
+      '<div class="dbar-legend">'+
+        '<span>最近 '+ovRange+' 天玩了 '+active+' 天 · 共 '+formatMinutes(allTotal)+
+          (max?' · 最多一天 '+formatMinutes(max):'')+'</span>'+
+        '<span class="dbar-toggle">'+
+          '<button class="cal-nav rng'+(ovRange===30?' on':'')+'" data-libov-range="30">30 天</button>'+
+          '<button class="cal-nav rng'+(ovRange===90?' on':'')+'" data-libov-range="90">90 天</button>'+
+        '</span></div>'+
+      '<div class="dbar-row">'+bars+'</div>'+
+      ovDayPanelHtml(scope);
+  }
+
   // 最近游玩横幅：照搬主站 renderHero —— 全池取最近游玩且有封面的一款，不随筛选变；点整块开详情。
   function renderHero(){
     var el=_id('hero'),best=null,bestLast='';
     ALL.forEach(function(g){
       var s=srcOf(g);
       if(s.hidden===true||!g.cover)return;      // 隐藏项 / 无封面（横幅靠封面）不参选，同主站
-      // 与首页「全部」页签同口径：横幅不展示应用（category=app）和手机（platform=phone）。
-      // 首页是把这两类从默认列表过滤掉，横幅作为首页的一部分必须一致，否则会出现「数码宝贝（手机应用）」这类不合适的最近游玩。
-      if(s.category==='app'||(s.platform||'')==='phone')return;
+      // 与首页「全部」页签同口径：横幅不展示应用（category=app）和非单机手机；手机单机正常参选。
+      if(s.category==='app'||((s.platform||'')==='phone'&&s.category!=='solo'))return;
       var last=g.lastPlayedAt||s.lastPlayedAt||'';
       if(last>bestLast){bestLast=last;best=g}
     });
@@ -299,9 +417,9 @@ window.StdLibrary =
   // 主站口径：PC=启动次数、模拟器=来源、手机=有记录N天/日均、任天堂=游玩N天。
   function noAchBox(s,g){
     var ex=s.extra||{},top,tag,grp=groupOf(g),days=s.calendarDays||s.totalPlayedDays;
-    if(s.category==='app'&&days){
+    if((s.category==='app'||s.category==='solo')&&days){
       top='有记录 <b>'+days+'</b> 天';
-      tag=ex.avgMinutes!=null?('日均 '+ex.avgMinutes+' 分'):'应用';
+      tag=ex.avgMinutes!=null?('日均 '+ex.avgMinutes+' 分'):(s.category==='solo'?'单机':'应用');
     }else if(grp==='pc'&&s.launchCount){
       // 来源为空（Playnite 未填）时不再显示「未标注」占位词，右侧标签位留空
       top='启动 <b>'+s.launchCount+'</b> 次';tag=(ex.sourceGroup&&ex.sourceGroup!=='未标注')?ex.sourceGroup:'';
@@ -337,7 +455,8 @@ window.StdLibrary =
     _id('list').innerHTML=list.map(function(g,i){
       var s=srcOf(g),a=s.achievements||{},full=hasAch(s)&&a.total>0&&a.unlocked===a.total;
       var chips='<span class="chip plat" style="background:'+platColor(s.platform||'')+'">'+esc(subLabel(s.platform||''))+'</span>';
-      if(s.category)chips+='<span class="chip" style="background:#fdf0e3;color:#a8661a">'+(s.category==='app'?'应用':'游戏')+'</span>';
+      if(s.category)chips+='<span class="chip" style="background:#fdf0e3;color:#a8661a">'+
+        (s.category==='app'?'应用':s.category==='solo'?'单机':'游戏')+'</span>';
       if(s.hidden===true)chips+='<span class="chip" style="background:#fdeaea;color:var(--red)">已隐藏</span>';
       if(hasCal(s))chips+='<span class="chip cal">日历 '+Object.keys(s.daily||{}).length+' 天</span>';
       if(hasAch(s))chips+='<span class="chip ach">成就 '+(a.unlocked||0)+'/'+(a.total||0)+'</span>';
@@ -398,7 +517,7 @@ window.StdLibrary =
           '<div class="gcard-meta">'+timeLeft+'<span class="gc-right"><b>'+pct+'%</b></span></div>';
       }else{
         var ex=s.extra||{},days=s.calendarDays||s.totalPlayedDays,right='';
-        if(s.category==='app'&&days)right='<b>'+days+'</b> 天';
+        if((s.category==='app'||s.category==='solo')&&days)right='<b>'+days+'</b> 天';
         else if(grpOfPC(g)&&s.launchCount)right=(ex.sourceGroup&&ex.sourceGroup!=='未标注')?esc(ex.sourceGroup):'启动 <b>'+s.launchCount+'</b> 次';
         else if(days)right='<b>'+days+'</b> 天';
         else if(s.launchCount)right='启动 <b>'+s.launchCount+'</b> 次';
@@ -492,7 +611,6 @@ window.StdLibrary =
     var ex=s.extra||{};
     // 2026-12-24：DS 存档实拍已迁移到 user_screenshot（详情页「截图」区），不再读 extra.proofImages。
     var h='';
-    if(ex.estimationNote)h+='<div class="proof-note">'+esc(ex.estimationNote)+'</div>';
     // 白名单字段：有值才显示，用中文名。
     var keys=Object.keys(EXTRA_WHITELIST).filter(function(k){
       var v=ex[k];return v!==null&&v!==undefined&&v!==''&&!(Array.isArray(v)&&!v.length)});
@@ -872,7 +990,7 @@ window.StdLibrary =
       ['发行商',g.publisher||'—'],
       ['发售日',g.releaseDate||'—'],
       ['通关',g.clearStatus?'已通关':'未通关','clearStatus'],
-      ['分类',s.category==='game'?'游戏':s.category==='app'?'应用':'未分类','category'],
+      ['分类',s.category==='game'?'游戏':s.category==='app'?'应用':s.category==='solo'?'单机':'未分类','category'],
       ['隐藏',s.hidden===true?'隐藏':'显示','hidden']
     ];
     var h='<div class="dlg-hd">'+coverHtml(g,s,full)+'<div><h2>'+esc(g.title)+
@@ -1069,7 +1187,7 @@ window.StdLibrary =
           cur.clearStatus=cur.clearStatus?null:'finished';
           patch.status=cur.clearStatus==='finished'?'finished':'';
         }else if(act==='category'){
-          var order=[null,'game','app'],i=order.indexOf(cur.sources[0].category||null);
+          var order=[null,'game','app','solo'],i=order.indexOf(cur.sources[0].category||null);
           var nv=order[(i+1)%order.length];
           cur.sources[0].category=nv;
           patch.category=nv||'';
@@ -1086,7 +1204,8 @@ window.StdLibrary =
       };
     });
     // 月历翻月：改的是 calMonth[key]，重画当前弹层。数据仍取标准 sources[].daily。
-    [].forEach.call(_all('.cal-nav'),function(b){
+    // 只绑弹层内的翻月按钮（带 data-cal-key），别碰列表顶部总日历的 30/90 天按钮。
+    [].forEach.call(_all('.cal-nav[data-cal-key]'),function(b){
       b.onclick=function(){
         var key=b.getAttribute('data-cal-key'),delta=Number(b.getAttribute('data-delta'));
         var g=ALL.filter(function(x){return x.id===key})[0];
@@ -1121,7 +1240,24 @@ window.StdLibrary =
     closeDlg();
   });
 
-  function render(){renderHero();renderTabs();renderSubtabs();renderSortBar();var l=visible();renderStats(l);
+  // 总日历交互：30/90 天切换、点某天看明细、明细里点某款开详情
+  ROOT.addEventListener('click',function(e){
+    if(!e.target||!e.target.closest)return;
+    var rng=e.target.closest('[data-libov-range]');
+    if(rng){ovRange=Number(rng.getAttribute('data-libov-range'))||30;renderCalOverview();return}
+    var cl=e.target.closest('[data-libov-close]');
+    if(cl){ovDay=null;renderCalOverview();return}
+    var col=e.target.closest('[data-libov-day]');
+    if(col){var k=col.getAttribute('data-libov-day');ovDay=(ovDay===k)?null:k;renderCalOverview();return}
+    var row=e.target.closest('[data-libov-game]');
+    if(row){
+      var gid=row.getAttribute('data-libov-game');
+      var g=ALL.filter(function(x){return x.id===gid})[0];
+      if(g)openDlg(freshGame(g));
+    }
+  });
+
+  function render(){renderHero();renderTabs();renderSubtabs();renderCalOverview();renderSortBar();var l=visible();renderStats(l);
     if(curView==='grid')renderGrid(l);else{_id('list').className='list';renderList(l)} }
   return { render: render, mount: function(){ applyManual(); render(); } };
 })();

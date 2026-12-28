@@ -199,7 +199,14 @@
       (d.platforms || []).forEach(function (pl) {
         if (!platSeen[pl.id]) { platSeen[pl.id] = 1; plats.push(pl); }
       });
-      if (s === 'phone') return;
+      if (s === 'phone') {
+        // 手机端只有标成「单机」的 AI 移植游戏进入「全部」口径，其余手机应用仍留在手机页签
+        (d.games || []).forEach(function (g) {
+          var ex = (((g.platforms || [])[0] || {}).extra) || {};
+          if (ex.categoryKey === 'solo' || ex.category === '单机') games.push(g);
+        });
+        return;
+      }
       d.games.forEach(function (g) { games.push(g); });
     });
     if (!games.length && !plats.length) return emptyData();
@@ -499,7 +506,7 @@
   /**
    * 标准数据「有效游戏」清单：KPI / 最近在玩 等生涯面板共用，保证口径一致。
    * 读 window.GAME_DATA_STANDARD，人工层 hidden/category 手改永远赢（同 standard_view.js）。
-   * 与游戏库「全部」页签同口径：隐藏项、应用（category=app）、手机（platform=phone）不计入。
+   * 与游戏库「全部」页签同口径：隐藏项、应用（category=app）、非单机手机不计入；手机单机（category=solo）计入。
    * 每款游戏返回 { g, s }，s = sources[0]（当前每款只有一条 source）。
    */
   function stdEligibleGames() {
@@ -511,7 +518,7 @@
       var m = MARKS[(s.platform || '') + ':' + (s.externalId || '')] || {};
       var hidden = m.hidden !== undefined ? !!m.hidden : (s.hidden === true);
       var category = (m.category !== undefined && m.category !== '') ? m.category : s.category;
-      if (hidden || category === 'app' || s.platform === 'phone') return;
+      if (hidden || category === 'app' || (s.platform === 'phone' && category !== 'solo')) return;
       out.push({ g: g, s: s });
     });
     return out;
@@ -763,7 +770,8 @@
     // 微信、B站这类每天都有使用记录，不优先的话横幅永远是应用
     if (inPhoneScope()) {
       var phoneGames = pool.filter(function (g) {
-        return (((g.platforms || [])[0] || {}).extra || {}).categoryKey === 'game';
+        var k = (((g.platforms || [])[0] || {}).extra || {}).categoryKey;
+        return k === 'game' || k === 'solo';
       });
       if (phoneGames.length) pool = phoneGames;
     }
@@ -1108,9 +1116,16 @@
     return out;
   }
 
-  /** 单款游戏的按天记录：{ 'YYYY-MM-DD': 分钟 }（任天堂用总表；手机用 extra.daily，毫秒换算分钟） */
+  /** 单款游戏的按天记录：{ 'YYYY-MM-DD': 分钟 }（优先用标准数据 source.daily；旧静态快照兜底） */
   function gameDailyMap(p) {
     var out = {};
+    // 切 SQLite 后各平台按天记录直接挂在 source.daily（已是分钟）；不再依赖旧快照 data_nintendo_calendar.js
+    if (p && p.daily && typeof p.daily === 'object') {
+      for (var dk in p.daily) {
+        if (Object.prototype.hasOwnProperty.call(p.daily, dk) && p.daily[dk]) out[dk] = Math.round(Number(p.daily[dk]) || 0);
+      }
+      if (Object.keys(out).length) return out;
+    }
     if (isNintendoPlatform(p.platform)) {
       var arr = (window.NINTENDO_PLAY_DAYS || {})[p.externalId];
       if (!arr) return out;
@@ -1134,7 +1149,7 @@
     var map = gameDailyMap(p);
     if (!Object.keys(map).length) {
       return '<div class="a-desc">这款游戏没有按天记录' +
-        (p.platform === 'nintendo-3ds' ? ' —— 3DS 任天堂不提供日历，属正常现象（小黑盒同样没有）。' : '。') +
+        (p.platform === 'nintendo-3ds' ? '（3DS 官方不提供日历，只能依赖活动记录；导出的活动记录里没有这款）。' : '。') +
         '</div>';
     }
     var key = String(p.externalId || '');
@@ -1314,14 +1329,17 @@
     // 类别来自导出文件自带的 category 字段：游戏 / 应用。
     var phoneData = sourceData('phone');
     if (phoneData && phoneData.games.length) {
-      var nGame = 0, nApp = 0;
+      var nGame = 0, nApp = 0, nSolo = 0;
       phoneData.games.forEach(function (g) {
         var k = (((g.platforms || [])[0] || {}).extra || {}).categoryKey;
-        if (k === 'game') nGame += 1; else nApp += 1;
+        if (k === 'solo') nSolo += 1;
+        else if (k === 'game') nGame += 1;
+        else nApp += 1;
       });
       GROUP_SUBTABS.phone = [
         { id: 'phone', name: '全部', count: phoneData.games.length, on: true, src: 'phone' },
         { id: 'phone:game', name: '游戏', count: nGame, on: true, src: 'phone' },
+        { id: 'phone:solo', name: '单机', count: nSolo, on: true, src: 'phone' },
         { id: 'phone:app', name: '应用', count: nApp, on: true, src: 'phone' }
       ];
     }
@@ -1491,9 +1509,10 @@
         '<span class="ph-cat-label">分类</span>' +
         '<span class="ph-cat-seg">' +
           '<button class="ph-cat-btn' + (cat === '游戏' ? ' active' : '') + '" data-ph-cat="游戏">游戏</button>' +
+          '<button class="ph-cat-btn' + (cat === '单机' ? ' active' : '') + '" data-ph-cat="单机">单机</button>' +
           '<button class="ph-cat-btn' + (cat === '应用' ? ' active' : '') + '" data-ph-cat="应用">应用</button>' +
         '</span>' +
-        '<span class="ph-toggle-tip">手改分类决定它进不进游戏排行和「游戏」子页签</span>' +
+        '<span class="ph-toggle-tip">手改分类决定它进不进游戏排行和「游戏 / 单机」子页签</span>' +
       '</div>' +
       '<div class="ph-toggle-row">' +
         '<button class="ph-btn' + (hidden ? ' on' : '') + '" id="ph-vis-btn">' +
@@ -1579,7 +1598,7 @@
       if (!j || !j.ok) throw new Error((j && j.error) || '保存失败');
       if (!p.extra) p.extra = {};
       p.extra.category = cat;
-      p.extra.categoryKey = (cat === '游戏') ? 'game' : 'app';
+      p.extra.categoryKey = (cat === '游戏') ? 'game' : (cat === '单机' ? 'solo' : 'app');
       invalidateSource('phone');
       renderLibrary();
       // 弹层不用关：按钮态 + 「类别」一格就地更新
@@ -1703,12 +1722,13 @@
     });
   }
 
-  /** 游玩天数：优先用按天记录的实际条数；3DS 拿不到日历，退回官方清单给的天数 */
+  /** 游玩天数：优先用按天记录的实际条数（source 顶层字段，旧数据再兜底 extra） */
   function gamePlayDays(game) {
     var n = 0;
     (game.platforms || []).forEach(function (p) {
       var ex = p.extra || {};
-      var d = Number(ex.calendarDays || 0) || Number(ex.totalPlayedDays || 0);
+      var d = Number(p.calendarDays || 0) || Number(p.totalPlayedDays || 0)
+        || Number(ex.calendarDays || 0) || Number(ex.totalPlayedDays || 0);
       if (d > n) n = d;
     });
     return n;
@@ -2098,7 +2118,7 @@
   /* ============================ 跨平台统一时间轴 ==============================
    * 2026-11-18 全量改为直读标准数据 window.GAME_DATA_STANDARD
    * （用户硬约定：页面数据一律以标准数据为起点）。按天视图已删，只留「按月 / 首次游玩」，
-   * 两视图都用封面网格，共用 stdEligibleGames() 有效口径（隐藏 / 应用 / 手机不计入）。
+   * 两视图都用封面网格，共用 stdEligibleGames() 有效口径（隐藏 / 应用 / 非单机手机不计入）。
    *
    * 归月 + 角标时长：
    *   - 有 source.daily 的平台（Nintendo / PC 等）：按 daily 日期归月，角标 = 该游戏在这个月的分钟和。
@@ -2194,7 +2214,7 @@
 
     return '<div class="tl-note">这个月玩了哪些游戏，数据来自<b>标准数据</b>。' +
         '有日历的游戏角标是它<b>这个月的游玩时长</b>（跨月游戏各月不同）；' +
-        '没有日历的平台只在最后一次游玩那个月出现一次、角标用总时长。隐藏 / 应用 / 手机不计入。</div>' +
+        '没有日历的平台只在最后一次游玩那个月出现一次、角标用总时长。隐藏 / 应用 / 非单机手机不计入。</div>' +
       body + more;
   }
 
@@ -2288,7 +2308,7 @@
 
     return '<div class="tl-note">按<b>第一次玩这款游戏</b>的时间排（小黑盒同款），<b>一次加载一年</b>，年内再按月分开。' +
         '数据来自<b>标准数据</b>，按北京时间取自然日；目前只有部分平台提供首次游玩时间，没有的游戏不会硬凑。' +
-        '卡片右下角是<b>首次游玩日期</b>，隐藏 / 应用 / 手机不计入。</div>' +
+        '卡片右下角是<b>首次游玩日期</b>，隐藏 / 应用 / 非单机手机不计入。</div>' +
       body + more;
   }
 
@@ -2301,7 +2321,7 @@
    * 和「游玩时间轴」互补：时间轴按天看；最近在玩按游戏看。
    * 2026-11-18 改为直接读标准数据：只看最后一次游玩时间（lastPlayedAt，北京时间自然日）
    * 落在最近 rpDays 天内的游戏，按时间倒序。不再掺任天堂按天历史 / Steam 近两周等老数据特例。
-   * 有效游戏口径见 stdEligibleGames()：隐藏、应用、手机不计入。
+   * 有效游戏口径见 stdEligibleGames()：隐藏、应用、非单机手机不计入。
    */
 
   // 只看最近 7 天，更早的去「游玩时间轴 / 时长排行」看
@@ -2382,7 +2402,7 @@
     var rows = recentPlayingList();
     if (!rows.length) {
       return '<div class="a-desc">最近 ' + rpDays + ' 天没有游玩记录。' +
-        '（按每款游戏最后一次游玩时间判断；隐藏、应用、手机不计入）</div>';
+        '（按每款游戏最后一次游玩时间判断；隐藏、应用、非单机手机不计入）</div>';
     }
 
     var cards = rows.map(function (r) {
@@ -2401,7 +2421,7 @@
     }).join('');
 
     return '<div class="tl-note">最近 ' + rpDays + ' 天里有 <b>' + rows.length + '</b> 款游戏有游玩记录，' +
-        '按最后一次游玩时间倒序（北京时间）。隐藏、应用、手机不计入；' +
+        '按最后一次游玩时间倒序（北京时间）。隐藏、应用、非单机手机不计入；' +
         '更早的记录看下面的<b>游玩时间轴</b>和<b>时长排行</b>。</div>' +
       '<div class="rp-grid">' + cards + '</div>';
   }
@@ -2480,7 +2500,7 @@
 
     return '<div class="tl-note">共 <b>' + rows.length + '</b> 款有记录时长，当前显示前 ' + shown.length +
         ' 款，占了全部时长的 <b>' + Math.round(topSum / totalAll * 100) + '%</b>。' +
-        '隐藏、应用、手机不计入。</div>' +
+        '隐藏、应用、非单机手机不计入。</div>' +
       lis + more;
   }
 
@@ -2707,7 +2727,7 @@
   /**
    * 今年通关过的游戏（2026-12-05 加）：通关标识 + 首次/最后游玩落在所选年份。
    * 有 firstPlayedAt 用首次，否则退到 lastPlayedAt（北京时间自然日）；一款只出现一次。
-   * 角标 = 该游戏总时长。隐藏 / 应用 / 手机过滤口径同 stdEligibleGames。
+   * 角标 = 该游戏总时长。隐藏 / 应用 / 非单机手机过滤口径同 stdEligibleGames。
    */
   function yearClearedGames(year) {
     var y = String(year || '');
