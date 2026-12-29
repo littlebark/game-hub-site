@@ -422,7 +422,7 @@ $('firstList').innerHTML = DATA.firstPlays.map((f, i) => `
 
 /* ===== 关键词 ===== */
 $('keywords').innerHTML = DATA.keywords.map(k => `<div class="kwi"><div class="k">${esc(k.k)}</div><div class="d">${esc(k.d)}</div></div>`).join('');
-$('foot').innerHTML = `数据来自小巴盒唯一玩家数据库 <code>standard_games.json</code>，隐藏项 / 应用 / 手机不参与统计。` +
+$('foot').innerHTML = `数据来自小巴盒唯一玩家数据库（SQLite 标准库），隐藏项 / 应用 / 手机不参与统计。` +
   `「今年时长」按按天记录（daily）汇总，仅覆盖有日历的平台；累计总时长另作标注。通关按标识近似判断。生成于 ${esc(DATA.generatedAt)}。`;
 
 /* ===== 进场动画 ===== */

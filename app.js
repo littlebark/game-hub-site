@@ -35,81 +35,8 @@
   /** 顶部游戏库页签里显示的顺序（用户 2026-10-20 定：Nintendo / Xbox / Steam / Retro / Epic / 手机） */
   var SOURCE_ORDER = ['nintendo', 'xbox', 'steam', 'retro', 'epic', 'phone', 'pc', 'emu'];
 
-  /* ==================== 自定义标记（全平台，2026-11-04） ====================
-   * 用户手改的标记唯一真源 = SQLite user_game_mark；前端从 data_custom.js（DB 派生快照）
-   * 读 window.GAME_DATA_CUSTOM.games，主键 = <platform>:<externalId>（2026-12-24 切 SQLite）。
-   * 初始化时把标记注入到每个游戏 platforms[].extra —— 列表 / 详情 / 统计共用同一份内存对象，
-   * 不用改任何 importer，重新拉数据后刷新页面会自动重新注入，手改不会被冲掉。
-   * 以后要加新状态，只改 CUSTOM_STATUS 这张表：后端只做格式校验，不认具体值。
-   * 「已通关」不另做样式：isBeatenAward() 认 customStatus === 'finished'，
-   * 直接复用 Retro 页签那套绿框 + 成就条右侧绿勾（与 RA 官方 beaten 同款）。
-   * 线上只读版（GH_STATIC）仍显示标记，但隐藏编辑按钮。
-   */
-  var CUSTOM_STATUS = [
-    { key: 'finished', label: '已通关', color: '#1d9e75' }
-  ];
-  var CUSTOM_MARKS = {};
-
-  function customKeyOf(p) {
-    return String((p && p.platform) || 'unknown') + ':' + String((p && p.externalId) || '');
-  }
-  function customKeys(game) {
-    return (game.platforms || []).map(function (p) { return customKeyOf(p); });
-  }
-  /** 写入用的主键：已有标记的优先沿用旧键，否则用第一个平台 */
-  function customWriteKey(game) {
-    var ps = game.platforms || [];
-    for (var i = 0; i < ps.length; i++) {
-      if (CUSTOM_MARKS[customKeyOf(ps[i])]) return customKeyOf(ps[i]);
-    }
-    return ps.length ? customKeyOf(ps[0]) : '';
-  }
-  function customMarkOf(game) {
-    var ks = customKeys(game);
-    for (var i = 0; i < ks.length; i++) {
-      if (CUSTOM_MARKS[ks[i]]) return CUSTOM_MARKS[ks[i]];
-    }
-    return null;
-  }
-  function customStatusDef(key) {
-    for (var i = 0; i < CUSTOM_STATUS.length; i++) {
-      if (CUSTOM_STATUS[i].key === key) return CUSTOM_STATUS[i];
-    }
-    return null;
-  }
-  /** 原地写入内存对象（引用不变）；重复调用安全，旧字段会先清掉 */
-  function applyCustomMarks() {
-    CUSTOM_MARKS = (window.GAME_DATA_CUSTOM && window.GAME_DATA_CUSTOM.games) || {};
-    SOURCE_ORDER.forEach(function (s) {
-      var d = window[SOURCES[s].varName];
-      if (!d || !d.games) return;
-      d.games.forEach(function (g) {
-        var m = customMarkOf(g);
-        (g.platforms || []).forEach(function (p) {
-          if (!p.extra) p.extra = {};
-          delete p.extra.customStatus;
-          delete p.extra.customStatusLabel;
-          delete p.extra.customColor;
-          delete p.extra.customNote;
-          delete p.extra.customTags;
-          if (!m) return;
-          var def = customStatusDef(m.status);
-          if (m.status) {
-            p.extra.customStatus = m.status;
-            p.extra.customStatusLabel = def ? def.label : m.status;
-            p.extra.customColor = def ? def.color : '#888780';
-          }
-          if (m.note) p.extra.customNote = m.note;
-          if (m.tags && m.tags.length) p.extra.customTags = m.tags;
-        });
-      });
-    });
-  }
-  /** 标记改完后：所有源的过滤缓存都可能失效（数据是原地改的，引用没变） */
-  function invalidateAllSources() {
-    _srcFilterCache = {};
-    refreshData();
-  }
+  /* 手改标记唯一真源 = SQLite user_game_mark；/api/standard 已把隐藏/分类/通关合并进
+   * 标准对象字段（sources[].hidden/category、clearStatus/customStatus），前端直接读 standard_view.js。 */
 
   function emptyData() { return { schemaVersion: 1, platforms: [], ownerId: null, games: [] }; }
 
@@ -511,13 +438,11 @@
    */
   function stdEligibleGames() {
     var ALL = window.GAME_DATA_STANDARD || [];
-    var MARKS = CUSTOM_MARKS || {};
     var out = [];
     ALL.forEach(function (g) {
       var s = (g.sources && g.sources[0]) || {};
-      var m = MARKS[(s.platform || '') + ':' + (s.externalId || '')] || {};
-      var hidden = m.hidden !== undefined ? !!m.hidden : (s.hidden === true);
-      var category = (m.category !== undefined && m.category !== '') ? m.category : s.category;
+      var hidden = s.hidden === true;
+      var category = s.category;
       if (hidden || category === 'app' || (s.platform === 'phone' && category !== 'solo')) return;
       out.push({ g: g, s: s });
     });
@@ -632,17 +557,10 @@
     // 框：满成就金框 > 已通关绿框 > 无框；星星/勾都不放封面上（放成就进度条右边）
     var coverTitle = full ? ' title="成就已全收集（100%）"'
       : (beaten ? ' title="已通关"' : '');
-    // 自定义标记角标：已通关走绿框/绿勾，不重复挂文字条；以后新增的其它状态才用角标
-    var cm = customMarkOf(game);
-    var cmBadge = (cm && cm.status && cm.status !== 'finished')
-      ? '<i class="cm-badge" style="background:' + esc((customStatusDef(cm.status) || {}).color || '#888780') + '">'
-        + esc((customStatusDef(cm.status) || {}).label || cm.status) + '</i>'
-      : '';
     return '<div class="cover' + (big ? ' big' : '') + (full ? ' full' : '') + (beaten ? ' beaten' : '') + (isPh ? ' ph' : '') +
       '" style="background:' + (isPh ? '#fff' : color) + '"' + coverTitle + '>' +
       '<span>' + esc(firstChar(game.title)) + '</span>' +
       (game.cover ? '<img src="' + esc(game.cover) + '" alt="" onerror="this.remove()">' : '') +
-      cmBadge +
       '</div>';
   }
 
@@ -1523,68 +1441,6 @@
         '</span></div>';
   }
 
-  /* ==================== 自定义标记：详情页编辑区 ====================
-   * 闭环照抄手机隐藏开关：先 POST 落盘成功 → 再改内存对象做即时反馈 → 失败只提示、不污染内存。
-   * 刷新页面后由 applyCustomMarks() 从 data_custom.js 重建，所以这里不用做持久化细节。 */
-  function customMarkHtml(game) {
-    var m = customMarkOf(game) || {};
-    var cur = m.status || '';
-    var ro = !!window.GH_STATIC;
-    var opts = [{ key: '', label: '未标记', color: '' }].concat(CUSTOM_STATUS);
-    // 线上只读版：只留一行状态文字，不渲染任何可点按钮（避免误以为能改）
-    if (ro) {
-      if (!cur) return '';
-      var def = customStatusDef(cur);
-      return '<div class="section-title">我的标记（线上只读）</div>' +
-        '<div class="cm-box"><div class="cm-status-ro">状态：' +
-        esc(def ? def.label : cur) + '</div></div>';
-    }
-    var seg = opts.map(function (o) {
-      return '<button type="button" class="cm-btn' + (cur === o.key ? ' active' : '') +
-        '" data-cm-status="' + esc(o.key) + '"' + (o.color ? ' style="--cm-color:' + o.color + '"' : '') +
-        '>' + esc(o.label) + '</button>';
-    }).join('');
-    return '<div class="section-title">我的标记</div>' +
-      '<div class="cm-box">' +
-        '<div class="cm-seg">' + seg + '</div>' +
-        '<div class="cm-tip">标记存本机独立文件，重新拉数据 / 重建页签都不会冲掉。标记「已通关」后，封面和成就条按 Retro 页签的通关样式显示。</div>' +
-        '<div class="cm-msg" id="cm-msg"></div>' +
-      '</div>';
-  }
-
-  /** 点状态按钮：null/空 = 清除该状态；成功后原地改内存 + 重绘 */
-  function setCustomMark(game, status, mask) {
-    if (window.GH_STATIC) return;
-    var key = customWriteKey(game);
-    if (!key) { window.alert('这款游戏没有稳定标识，暂时不能打标记'); return; }
-    var msg = mask ? mask.querySelector('#cm-msg') : null;
-    var btns = mask ? mask.querySelectorAll('.cm-btn') : [];
-    [].forEach.call(btns, function (b) { b.disabled = true; });
-    if (msg) { msg.className = 'cm-msg'; msg.textContent = '正在保存…'; }
-    fetch('/api/custom/mark', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: key, patch: { status: status || null } })
-    }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j || !j.ok) throw new Error((j && j.error) || '保存失败');
-      // 落盘成功才动内存
-      if (status) CUSTOM_MARKS[key] = Object.assign({}, CUSTOM_MARKS[key] || {}, { status: status });
-      else if (CUSTOM_MARKS[key]) { delete CUSTOM_MARKS[key].status; if (!Object.keys(CUSTOM_MARKS[key]).length) delete CUSTOM_MARKS[key]; }
-      applyCustomMarks();
-      invalidateAllSources();
-      renderLibrary();
-      [].forEach.call(btns, function (b) {
-        b.disabled = false;
-        b.classList.toggle('active', b.getAttribute('data-cm-status') === (status || ''));
-      });
-      if (msg) { msg.className = 'cm-msg ok'; msg.textContent = status ? '已标记' : '已清除'; }
-    }).catch(function (e) {
-      [].forEach.call(btns, function (b) { b.disabled = false; });
-      if (msg) { msg.className = 'cm-msg err'; msg.textContent = '保存失败：' + e.message; }
-      window.alert('保存失败：' + e.message);
-    });
-  }
-
   /** 手改分类：存 overrides → 就地更新弹层按钮和分类格 → 重绘背后列表 */
   function setPhoneCategory(game, cat, mask) {
     var p = phoneEntry(game);
@@ -1938,7 +1794,6 @@
           return desc ? '<div class="a-desc" style="margin:10px 2px 0">' + esc(desc) + '</div>' : '';
         })() +
         phoneToggleHtml(game) +
-        customMarkHtml(game) +
         // 2026-12-24：DS 存档实拍已迁移到 user_screenshot（详情页截图区），这里不再读 extra.proofImages
         '<div class="section-title">' + esc(gameSourceLabel(game) || '平台') + ' 原始数据（按该平台自己的字段展示）</div>' +
         pcards +
@@ -1961,9 +1816,6 @@
     if (phBtn) phBtn.addEventListener('click', function () { togglePhoneVisible(game, mask); });
     [].forEach.call(mask.querySelectorAll('.ph-cat-btn'), function (b) {
       b.addEventListener('click', function () { setPhoneCategory(game, b.getAttribute('data-ph-cat'), mask); });
-    });
-    [].forEach.call(mask.querySelectorAll('.cm-btn'), function (b) {
-      b.addEventListener('click', function () { setCustomMark(game, b.getAttribute('data-cm-status'), mask); });
     });
     document.addEventListener('keydown', onKey);
     window.__closeModal = close;
@@ -2131,14 +1983,10 @@
   var careerTlFilter = 'all';   // 平台筛选：all / steam / xbox / nintendo / retro…
   var careerTlCleared = false;  // 通关筛选：false=全部 | true=只看已通关（工具栏按钮 toggle）
 
-  /** 标准数据通关判定（时间轴专用）：顶层 clearStatus + 手标即时生效。
-   *  手标 status=finished 只写 CUSTOM_MARKS，标准数据的 clearStatus 要等下次同步才重算，
-   *  所以这里同时读标记表，保证刚标完立刻能筛出来（口径同列表页 isClearedGame）。 */
+  /** 标准数据通关判定（时间轴专用）：顶层 clearStatus（后端已合并 finished 手标与官方通关）。 */
   function stdIsCleared(g, s) {
     var cs = g && g.clearStatus;
-    if (cs === 'finished' || cs === 'mastered' || cs === 'beaten') return true;
-    var m = (CUSTOM_MARKS || {})[(s.platform || '') + ':' + (s.externalId || '')];
-    return !!(m && m.status === 'finished');
+    return cs === 'finished' || cs === 'mastered' || cs === 'beaten';
   }
 
   function tlMatchFilter(p) {
@@ -2895,7 +2743,7 @@
     }).join('');
   }
 
-  /* ============ 游戏数据库（docs/03 §16.7：库列表 + 手动添加向导） ============ */
+  /* ============ 游戏数据库（库列表 + 手动添加向导） ============ */
   var DB = null;              // 游戏库数据（懒加载一次，改库后清掉重新拉）
   var dbFilter = 'all';
   var dbSort = 'name';
@@ -4688,6 +4536,8 @@
       return;
     }
     var backups = d.backups || [];
+    var assets = d.assets || {};
+    var creds = d.credentials || {};
     var listHtml = backups.length
       ? '<div class="mb-files">' + backups.slice().reverse().map(function (b) {
           return '<div class="mb-file"><span>' + esc(b.name) + '</span><span>' + backupSize(b.size) + '</span></div>';
@@ -4695,16 +4545,19 @@
       : '';
     var status;
     if (!d.configured) {
-      status = '还没有设置备份目录（备份会存到该目录，每周一次，最多保留 ' + (d.keep || 3) + ' 份）';
+      status = '还没有设置备份目录（SQLite 每周一次保留 ' + (d.keep || 3) + ' 份；不可再生资产与登录态增量同步）';
     } else if (d.lastOkAt) {
       status = '上次备份：' + backupTime(d.lastOkAt) + ' · ' + esc(String(d.lastFile || '').split(/[\\/]/).pop()) +
+        (assets.lastOkAt
+          ? ' · assets ' + (assets.files || 0) + ' 个文件（' + backupSize(assets.bytes) + '） · 登录态 ' + (creds.count || 0) + ' 个'
+          : ' · assets 尚未同步，建议立即备份一次') +
         (d.due ? ' · 已到每周周期，下次检查会自动备份' : ' · 下次自动备份约 ' + backupTime(d.dueAt));
     } else {
       status = '已设置目录，还没有备份过 · 点「立即备份」马上做一份，之后每周自动备份';
     }
     el.innerHTML =
       '<div class="maint-backup-card">' +
-        '<div class="mb-title">数据库自动备份 <span class="mb-sub">每周一次 · 最多保留 ' + (d.keep || 3) + ' 份（超出自动删最旧的）</span></div>' +
+        '<div class="mb-title">SQLite + 不可再生资产自动备份 <span class="mb-sub">每周一次 · 数据库最多保留 ' + (d.keep || 3) + ' 份 · 仅备份 user / reviews / library / background / screenshots 与登录态（其余图片可重新下载）</span></div>' +
         '<div class="mb-row">' +
           '<input id="mb-dir" class="mb-input" type="text" placeholder="例如 Y:\\game_hub_backups（本机完整路径）" value="' + esc(d.dir || '') + '">' +
           '<button id="mb-save" class="src-btn" type="button">保存路径</button>' +
@@ -4712,6 +4565,7 @@
         '</div>' +
         '<div class="mb-status" id="mb-status">' + status + '</div>' +
         (d.lastError ? '<div class="mb-error">上次失败：' + esc(d.lastError) + '</div>' : '') +
+        (assets.error ? '<div class="mb-error">assets 上次同步失败：' + esc(assets.error) + '</div>' : '') +
         listHtml +
       '</div>';
     var saveBtn = document.getElementById('mb-save');
@@ -4736,15 +4590,20 @@
     };
     if (runBtn) runBtn.onclick = function () {
       runBtn.disabled = true;
-      stEl.textContent = '正在备份（VACUUM INTO）…';
+      stEl.textContent = '正在备份 SQLite 并增量同步不可再生资产 / 登录态（仅新增或变更文件，请稍候）…';
       fetch('/api/backup/run', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
         runBtn.disabled = false;
         if (!j || !j.ok) { stEl.textContent = '备份失败：' + ((j && j.error) || '未知错误'); return; }
         renderBackupPanel();
         setTimeout(function () {
           var s = document.getElementById('mb-status');
-          if (s) s.textContent = '✓ 备份完成：' + (j.name || '') + '（' + backupSize(j.bytes) + '，当前保留 ' + j.kept + ' 份' +
-            (j.pruned && j.pruned.length ? '，已删旧份 ' + j.pruned.length + ' 个' : '') + '）';
+          if (s) {
+            var msg = '✓ 备份完成：' + (j.name || '') + '（' + backupSize(j.bytes) + '，当前保留 ' + j.kept + ' 份' +
+              (j.pruned && j.pruned.length ? '，已删旧份 ' + j.pruned.length + ' 个' : '') + '）';
+            if (j.assets) msg += ' · assets 新增/更新 ' + (j.assets.copied || 0) + ' 个（共 ' + (j.assets.files || 0) + ' 个，' + backupSize(j.assets.bytes) + '）';
+            if (j.credentials) msg += ' · 登录态 ' + (j.credentials.count || 0) + ' 个';
+            s.textContent = msg;
+          }
         }, 80);
       }).catch(function (e) {
         runBtn.disabled = false;
@@ -4975,8 +4834,6 @@
   }
 
   function init() {
-    // 自定义标记：必须在任何渲染之前注入，列表 / 详情 / 统计才都能看到
-    applyCustomMarks();
     // 线上只读版：发布脚本把 GH_STATIC 改成 true，隐藏一切会写数据的功能
     if (window.GH_STATIC) document.body.classList.add('gh-static');
     if (!window.GH_STATIC) initAssetSyncPanel();

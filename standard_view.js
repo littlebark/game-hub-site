@@ -1,5 +1,6 @@
 /* 标准数据渲染器：从 standard_preview.html 抽取，作用域限定 #page-library，
-   暴露 window.StdLibrary.{mount(),render()}，由 app.js 在游戏库页调用。数据来自 GAME_DATA_STANDARD + GAME_DATA_CUSTOM。 */
+   暴露 window.StdLibrary.{mount(),render()}，由 app.js 在游戏库页调用。数据来自 GAME_DATA_STANDARD
+   （手改标记 hidden/category/clearStatus 已由后端合并进标准对象）。 */
 window.StdLibrary = 
 (function(){
   'use strict';
@@ -10,8 +11,6 @@ window.StdLibrary =
   function _id(id){ return ROOT ? ROOT.querySelector('#'+id) : document.getElementById(id); }
   function _all(sel){ return ROOT ? ROOT.querySelectorAll(sel) : document.querySelectorAll(sel); }
   var ALL = window.GAME_DATA_STANDARD || [];
-  // 人工层标记：手改永远赢、刷新后保持（由 data/frontend/data_custom.js 提供）
-  var CUSTOM_MARKS = (window.GAME_DATA_CUSTOM && window.GAME_DATA_CUSTOM.games) || {};
   var GROUPS = [
     {id:'nintendo',name:'任天堂',match:function(p){return p.indexOf('nintendo-')===0}},
     {id:'xbox',name:'Xbox',match:function(p){return p==='xbox'}},
@@ -43,21 +42,8 @@ window.StdLibrary =
     for(var i=0;i<ALL.length;i++)if(ALL[i]&&ALL[i].id===id)return ALL[i];
     return g;
   }
-  // 人工层覆盖：手改永远赢。status==='finished' 覆盖通关（优先于官方 beaten/mastered）；
-  // category/hidden 有值则覆盖全部 source。切回清空时这里不动 g.clearStatus，显示自然回落到官方值。
-  function applyManual(){
-    ALL.forEach(function(g){
-      var m=CUSTOM_MARKS[markKeyOf(g)];
-      if(!m)return;
-      if(m.status==='finished')g.clearStatus='finished';
-      if(m.category!==undefined&&m.category!==''){
-        (g.sources||[]).forEach(function(s){s.category=m.category});
-      }
-      if(m.hidden!==undefined){
-        (g.sources||[]).forEach(function(s){s.hidden=!!m.hidden});
-      }
-    });
-  }
+  // 人工层覆盖已由后端 exportStandardGames 合并进标准对象（sources[].hidden/category、
+  // 顶层 customStatus/clearStatus），前端不再二次套用快照标记。
   function groupOf(g){var p=srcOf(g).platform||'';for(var i=0;i<GROUPS.length;i++)if(GROUPS[i].match(p))return GROUPS[i].id;return 'other'}
   function hasAch(s){var a=s.achievements||{};return !a.unsupported && (a.total||0)>0}
   function hasCal(s){return Object.keys(s.daily||{}).length>0 || (s.timeRecords||[]).length>0}
@@ -1259,5 +1245,5 @@ window.StdLibrary =
 
   function render(){renderHero();renderTabs();renderSubtabs();renderCalOverview();renderSortBar();var l=visible();renderStats(l);
     if(curView==='grid')renderGrid(l);else{_id('list').className='list';renderList(l)} }
-  return { render: render, mount: function(){ applyManual(); render(); } };
+  return { render: render, mount: function(){ render(); } };
 })();

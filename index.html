@@ -38,12 +38,14 @@
   <script>
   /* ==================== 主题（浅色 / 深色，提前执行避免刷新时闪一下默认色） ====================
    * 深色主题照搬 aw2 的 Steam-like 深色配色。选择存 localStorage（gh_theme），
-   * 导入页「外观设置」面板负责写入；这里只负责读取并立刻应用到 <html data-theme>。 */
+   * 导入页「外观设置」面板负责写入；这里只负责读取并立刻应用到 <html data-theme>。
+   * 本地默认浅色；发布脚本会把 GH_DEFAULT_THEME 改成 dark，线上站默认深色。 */
+  window.GH_DEFAULT_THEME = 'dark';
   window.GH_THEME_apply = function (theme) {
     document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
   };
   (function () {
-    try { window.GH_THEME_apply(localStorage.getItem('gh_theme') || 'light'); } catch (e) {}
+    try { window.GH_THEME_apply(localStorage.getItem('gh_theme') || window.GH_DEFAULT_THEME); } catch (e) {}
   })();
   </script>
 </head>
@@ -88,7 +90,7 @@
         <div class="mask" id="mask"><div class="dlg" id="dlg"></div></div>
       </section>
 
-      <!-- 页面 4：游戏数据库（docs/03 §16.7） -->
+      <!-- 页面 4：游戏数据库 -->
       <section id="page-db" class="page">
         <div class="page-head">
           <div>
@@ -442,11 +444,8 @@
   <!-- 2026-12-24 切 SQLite：各平台游戏数据统一由下面「标准数据加载器」从 /api/standard 异步读取
        （SQLite 导出），不再用 <script src="data_<平台>.js"> 加载旧快照文件。
        那些 data_*.js 仍由各平台拉取器生成，保留作适配器导入源 / 离线兜底，但网页不加载。 -->
-  <!-- 自定义标记（通关 / 弃坑 …）：唯一真源 SQLite user_game_mark，data_custom.js 是派生快照；
-       线上只读版照样能看 -->
-  <script src="data_custom.js"></script>
-  <script src="data_xbox_ach.js"></script>
-  <script src="data_year.js"></script>
+  <!-- 手改标记（通关 / 弃坑 / 分类 / 隐藏）已合并进 /api/standard 返回的标准对象；
+       线上只读版由 standard_preview_data.js 镜像提供，不再单独加载 data_custom.js -->
   <!-- 标准数据加载器（游戏库页 / 生涯页唯一数据源）：
        - 本地（GH_STATIC=false）：异步 fetch /api/standard，直接读 SQLite 导出的标准数据；
        - 线上（GH_STATIC=true）：无后端，同步注入 standard_preview_data.js 静态镜像。
@@ -496,6 +495,8 @@
       });
   })();
   </script>
+  <script src="data_year.js"></script>
+  <script src="data_xbox_ach.js"></script>
   <script src="standard_view.js"></script>
   <!-- platform_fields.js = 各平台特有字段登记表（新增平台时填这里） -->
   <script src="platform_fields.js"></script>
@@ -1005,15 +1006,18 @@
   (function () {
     var wrap = document.getElementById('theme-swatches');
     if (!wrap) return;
-    var THEMES = [{id:'light',name:'浅色',desc:'明亮清爽（默认）'},{id:'dark',name:'深色',desc:'Steam 深色风格'}];
+    var THEMES = [{id:'light',name:'浅色',desc:'明亮清爽'},{id:'dark',name:'深色',desc:'Steam 深色风格'}];
+    function defaultTheme(){
+      return window.GH_DEFAULT_THEME === 'dark' ? 'dark' : 'light';
+    }
     function current(){
-      try { return localStorage.getItem('gh_theme') || 'light'; } catch (e) { return 'light'; }
+      try { return localStorage.getItem('gh_theme') || defaultTheme(); } catch (e) { return defaultTheme(); }
     }
     function paint(){
-      var cur = current();
+      var cur = current(), def = defaultTheme();
       wrap.innerHTML = THEMES.map(function(t){
         return '<button class="theme-swatch'+(cur===t.id?' on':'')+'" data-id="'+t.id+'">'+
-          '<span class="ts-name">'+t.name+'</span><span class="ts-desc">'+t.desc+'</span></button>';
+          '<span class="ts-name">'+t.name+'</span><span class="ts-desc">'+t.desc+(t.id===def?'（默认）':'')+'</span></button>';
       }).join('');
       [].forEach.call(wrap.querySelectorAll('.theme-swatch'), function(b){
         b.onclick = function(){
