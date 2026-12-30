@@ -64,11 +64,20 @@ window.StdLibrary =
   function subLabel(p){var m={'nintendo-switch':'Switch','nintendo-switch2':'Switch2','nintendo-3ds':'3DS',
     'nintendo-ds':'DS','ra-gba':'GBA','ra-nes':'NES','ra-snes':'SNES','ra-arc':'ARC','ra-ds':'DS',
     'ra-md':'MD','ra-psp':'PSP','ra-ps2':'PS2','ra-wii':'Wii','ra-gc':'GC','ra-ngp':'NGP','ra-sms':'SMS',
-    'emu-ps3':'PS3','emu-wii':'Wii','emu-arc':'ARC'};return m[p]||p}
+    'emu-ps3':'PS3','emu-wii':'Wii','emu-arc':'ARC','emu-nes':'FC/NES','emu-fds':'FDS','emu-snes':'SFC/SNES','emu-gb':'GB','emu-gbc':'GBC','emu-gba':'GBA','emu-ds':'NDS','emu-3ds':'3DS','emu-psp':'PSP','emu-md':'MD','emu-n64':'N64','emu-ps1':'PS1','emu-ps2':'PS2','emu-gc':'NGC',
+     'emu-ws':'WS','emu-wsc':'WSC','emu-gg':'GG','emu-ngp':'NGP','emu-sms':'SMS','emu-pce':'PCE'};return m[p]||p}
   // 平台配色：照抄各源数据 platforms[].color，按 platform id 查表（和 subLabel 一样是数据映射，不是按平台写 if）
   var PLAT_COLOR={'nintendo-switch':'#e60012','nintendo-switch2':'#00a8e8','nintendo-3ds':'#8e8e93','nintendo-ds':'#7c5cbf',
     'xbox':'#107c10','steam':'#1b9bf0','epic':'#333e48','pc':'hsl(331,52%,42%)','phone':'#2f7cf6',
     'emu-wii':'hsl(71,52%,42%)','emu-arc':'hsl(82,52%,42%)','emu-ps3':'hsl(80,52%,42%)',
+    'emu-nes':'hsl(342,52%,42%)','emu-fds':'hsl(149,52%,42%)','emu-snes':'hsl(127,52%,42%)',
+    'emu-gb':'hsl(123,52%,42%)','emu-gbc':'hsl(312,52%,42%)','emu-gba':'hsl(344,52%,42%)',
+    'emu-ds':'hsl(141,52%,42%)','emu-3ds':'hsl(98,52%,42%)','emu-psp':'hsl(175,52%,42%)',
+    'emu-md':'hsl(45,52%,42%)','emu-n64':'hsl(228,52%,42%)','emu-ps1':'hsl(78,52%,42%)',
+    'emu-ps2':'hsl(113,52%,42%)','emu-gc':'hsl(218,52%,42%)',
+    'emu-ws':'hsl(276,52%,42%)','emu-wsc':'hsl(15,52%,42%)','emu-gg':'hsl(128,52%,42%)',
+    'emu-ngp':'hsl(7,52%,42%)','emu-sms':'hsl(321,52%,42%)','emu-pce':'hsl(354,52%,42%)',
+
     'ra-arc':'hsl(116,52%,42%)','ra-ds':'hsl(141,52%,42%)','ra-gba':'hsl(344,52%,42%)','ra-gc':'hsl(218,52%,42%)',
     'ra-md':'hsl(45,52%,42%)','ra-nes':'hsl(342,52%,42%)','ra-ngp':'hsl(41,52%,42%)','ra-ps2':'hsl(113,52%,42%)',
     'ra-psp':'hsl(175,52%,42%)','ra-sms':'hsl(355,52%,42%)','ra-snes':'hsl(127,52%,42%)','ra-wii':'hsl(105,52%,42%)'};
@@ -410,7 +419,7 @@ window.StdLibrary =
       // 来源为空（Playnite 未填）时不再显示「未标注」占位词，右侧标签位留空
       top='启动 <b>'+s.launchCount+'</b> 次';tag=(ex.sourceGroup&&ex.sourceGroup!=='未标注')?ex.sourceGroup:'';
     }else if(grp==='emu'||ex.sourceGroup){
-      top='来源 <b>'+esc(ex.sourceGroup||'模拟器')+'</b>';tag='模拟器计数';
+      top='来源 <b>'+esc(ex.sourceGroup||ex.sourceZh||'模拟器')+'</b>';tag='模拟器计数';
     }else if(days){
       top='游玩 <b>'+days+'</b> 天';tag='本平台无成就';
     }else if(s.launchCount){
